@@ -37,7 +37,7 @@ To use another database, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABAS
 
 The app is at https://workout-app-0nuc.netlify.app. Netlify builds and publishes it from `main`, using the settings in `netlify.toml`. The free plan allows about 20 publishes a month and pauses the site when it runs out, so group changes into few pushes. Pushes that don't touch the app are skipped. If the address changes, update `APP_URL` in `src/config.ts`, which invites sent from Expo Go use.
 
-`.github/workflows/checks.yml` runs the type check, tests and a web build on every push.
+`.github/workflows/site.yml` runs the type check, tests and a web build on every push, and puts a backup copy at https://seannwood31-lgtm.github.io/workout-app/ on GitHub Pages. Both copies use the same accounts and groups, and invite links always point to the main address.
 
 ## How levels work
 

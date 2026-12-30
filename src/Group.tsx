@@ -205,7 +205,7 @@ function LiveGroup() {
 function InviteSheet({ onClose }: { onClose: () => void }) {
   const { group: g, me, sync } = useStore();
   const { busy, error, act } = useAction();
-  const base = Platform.OS === 'web' ? window.location.origin + window.location.pathname : APP_URL;
+  const base = Platform.OS === 'web' && window.location.hostname === 'localhost' ? window.location.origin + '/' : `${APP_URL}/`;
   const link = base ? `${base.replace(/\/$/, '')}/?join=${g!.code}` : g!.code;
   return (
     <Sheet title={`Invite to ${g!.name}`} onClose={onClose}>
