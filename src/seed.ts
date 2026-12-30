@@ -1,4 +1,4 @@
-import { addDays, dateOf, emptyDay, ME, uid, weekOf, type Day, type Exercise, type Member, type State } from './logic.ts';
+import { addDays, dateOf, emptyDay, HABITS, ME, uid, weekOf, type Day, type Exercise, type Member, type State } from './logic.ts';
 
 const lift = (name: string, sets: number, a: number, b: number, done: number): Exercise => ({
   id: uid(), name, kind: 'strength',
@@ -18,7 +18,7 @@ const plans: ((done: boolean) => [string, Exercise[]])[] = [
 export const freshState = (today: string): State => ({
   v: 1,
   days: {},
-  goals: [{ id: 'workout', name: 'Finish the workout', target: 1, unit: '', step: 1, workout: true, from: today }],
+  goals: HABITS.map((h) => ({ ...h, id: h.workout ? 'workout' : uid(), from: today })),
   groupName: 'Our group',
   members: [{ id: ME, name: 'You' }],
   commitments: [{ id: 'c-work', name: 'Workouts', perWeek: 4, source: 'workouts' }],
@@ -28,6 +28,7 @@ export const freshState = (today: string): State => ({
   splits: [],
   food: {},
   foodGoals: null,
+  prayers: {},
 });
 
 /** Who the shared preview lists. Joey and Eli show nothing until they really join, rather than made-up workouts. */
@@ -42,13 +43,9 @@ export const iAm = (s: State, id: string): State => {
   return me && them ? { ...s, members: s.members.map((m) => (m.id === ME ? { ...m, name: them.name } : m.id === id ? { ...m, name: me.name } : m)) } : s;
 };
 
-/** Example goals and bests for the shared preview. The calendar starts empty. */
+/** Example bests for the shared preview. The calendar starts empty. */
 export const sampleState = (today: string): State => {
-  const from = today, s = freshState(today);
-  s.goals.push(
-    { id: 'g-water', name: 'Drink water', target: 8, unit: 'cups', step: 1, from },
-    { id: 'g-steps', name: 'Walk', target: 8000, unit: 'steps', step: 1000, from },
-  );
+  const s = freshState(today);
   s.profile = { sex: 'male', heightIn: 70, weightLb: 180, sample: true };
   s.bests = { bench: { weight: 225, reps: 1 }, curl: { weight: 115, reps: 4 }, crunch: { weight: 60, reps: 12 }, thrust: { weight: 225, reps: 8 } };
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emptyDay, goalScore, monthGrid } from '../src/logic.ts';
+import { emptyDay, goalsOn, monthGrid } from '../src/logic.ts';
 import * as M from '../src/month.ts';
 import { fromTemplate, TEMPLATES } from '../src/plan.ts';
 import { freshState } from '../src/seed.ts';
@@ -43,7 +43,7 @@ test('a new plan replaces the old one, except days already started', () => {
 test('the plan mark survives a trip to the server, and planned rest days cost nothing', () => {
   const s = put(start(), M.planMonth(start(), ppl, january, [0], today)), d = s.days['2027-01-02'];
   assert.ok(M.untouched(readDay(JSON.parse(JSON.stringify(d)))));
-  assert.equal(goalScore(s, '2027-01-02').total, 0);
+  assert.ok(!goalsOn(s, '2027-01-02').some((g) => g.workout));
 });
 test('an empty split or no training days makes no plan, and usual days match the count', () => {
   assert.deepEqual(M.planMonth(start(), { id: 'x', name: '', days: [] }, january, [0], today).days, {});

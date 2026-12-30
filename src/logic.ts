@@ -18,6 +18,7 @@ export type Day = {
   /** Progress on number goals, by goal id. */
   progress: Record<string, number>;
 };
+export type Habit = 'scripture' | 'prayer' | 'food';
 export type Goal = {
   id: string;
   name: string;
@@ -26,6 +27,8 @@ export type Goal = {
   step: number;
   /** The built-in goal that is met by finishing the day's workout. */
   workout?: boolean;
+  /** Habits the app helps with: the verse, the prayer, and food logging, which ticks itself. */
+  kind?: Habit;
   /** First and last day it counts, so changing goals never rewrites past days. */
   from: string;
   until?: string;
@@ -64,6 +67,8 @@ export type State = {
   /** What you ate, by date. Private to you. */
   food: Record<string, Food[]>;
   foodGoals: FoodGoals | null;
+  /** Prayers and thoughts, by date. Private to you. */
+  prayers: Record<string, string>;
 };
 
 export const ME = 'me';
@@ -107,6 +112,40 @@ export const goalScore = (s: Log, date: string) => {
   const goals = goalsOn(s, date);
   const met = goals.filter((g) => progressOf(s.days[date], g) >= g.target).length;
   return { met, total: goals.length, all: goals.length > 0 && met === goals.length };
+};
+
+/** The Discipline Score: how much of the day's goals is done, out of 100. null when there was nothing to do. */
+export const dayScore = (s: Log, date: string): number | null => {
+  const goals = goalsOn(s, date);
+  if (!goals.length) return null;
+  return Math.floor((goals.reduce((n, g) => n + Math.min(1, progressOf(s.days[date], g) / g.target), 0) / goals.length) * 100 + 1e-9);
+};
+/** The average score of these days, skipping days with nothing to do. */
+export const averageScore = (s: Log, dates: string[]) => {
+  const all = dates.map((d) => dayScore(s, d)).filter((n): n is number => n !== null);
+  return all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length) : null;
+};
+/** Sets every goal of this kind on this day to done or not done. */
+export const markHabit = (s: State, date: string, kind: Habit, done: boolean): State => {
+  const ids = goalsOn(s, date).filter((g) => g.kind === kind).map((g) => g.id), day = s.days[date] ?? emptyDay();
+  return ids.length ? { ...s, days: { ...s.days, [date]: { ...day, progress: { ...day.progress, ...Object.fromEntries(ids.map((id) => [id, done ? 1 : 0])) } } } } : s;
+};
+/** A rough length: 3 minutes for each set with its rest, to the nearest 5. */
+export const workoutMinutes = (list: Exercise[]) =>
+  Math.round(list.reduce((n, e) => n + (e.kind === 'cardio' ? e.sets.reduce((m, x) => m + x.a, 0) : e.sets.length * 3), 0) / 5) * 5;
+
+/** The daily discipline list everyone starts with. */
+export const HABITS: Omit<Goal, 'id' | 'from'>[] = [
+  { name: 'Read daily Scripture', target: 1, unit: '', step: 1, kind: 'scripture' },
+  { name: 'Complete workout', target: 1, unit: '', step: 1, workout: true },
+  { name: 'Drink water', target: 100, unit: 'oz', step: 10 },
+  { name: 'Daily prayer', target: 1, unit: '', step: 1, kind: 'prayer' },
+  { name: 'Log nutrition', target: 1, unit: '', step: 1, kind: 'food' },
+];
+/** The ones not on someone's list right now. */
+export const missingHabits = (goals: Goal[], today: string) => {
+  const on = goals.filter((g) => !g.until || g.until >= today);
+  return HABITS.filter((h) => !on.some((g) => (h.kind ? g.kind === h.kind : h.workout ? g.workout : /water/i.test(g.name))));
 };
 
 /** Days in a row with every goal met. Today only adds to it; it can't break it until it is over. */

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { dateOf, goalScore, goalsOn, monthGrid, progressOf, streak, summary, type Log } from './logic';
+import { averageScore, dateOf, goalScore, goalsOn, monthGrid, progressOf, streak, summary, type Log } from './logic';
 import { totals } from './food';
 import { useStore } from './store';
+import { verseFor } from './verses';
 import { Button, C, F, H, P, Plate, Tick } from './ui';
 
 /** Your own calendar, or with `log` a group mate's, which can only be read. */
@@ -19,7 +20,7 @@ export function Calendar({ openDay, log, start }: { openDay?: (d: string) => voi
   const days = grid.flat().filter((d): d is string => !!d && d <= today);
   const hit = days.filter((d) => goalScore(s, d).all).length;
   const worked = days.filter((d) => s.days[d]?.finished).length;
-  const run = streak(s, today);
+  const run = streak(s, today), done = averageScore(s, days);
   const move = (n: number) => { const d = new Date(ym[0], ym[1] + n, 1, 12); setYm([d.getFullYear(), d.getMonth()]); };
 
   const day = s.days[picked];
@@ -55,13 +56,13 @@ export function Calendar({ openDay, log, start }: { openDay?: (d: string) => voi
             })}
           </View>
         ))}
-        <P size={14} color={C.soft}>A solid plate means every goal was met. A dot means a workout.</P>
+        <P size={14} color={C.soft}>A full plate is a Perfect Day, a part-filled ring is a partial one. A dot is a workout, gray when it's still to come.</P>
       </View>
 
       <View style={{ flexDirection: 'row', backgroundColor: C.accent, marginTop: 18, paddingVertical: 16, paddingHorizontal: 20 }}>
-        {[[hit, 'days all goals met'], [worked, 'workouts this month'], [run, 'day streak now']].map(([n, t]) => (
-          <View key={t} style={{ flex: 1, paddingRight: 8 }}>
-            <Text style={{ fontFamily: F.big, fontSize: 40, lineHeight: 44, color: C.onAccent }}>{n}</Text><P size={14} color={C.onAccent}>{t}</P>
+        {[[done === null ? '–' : `${done}%`, 'done this month'], [hit, hit === 1 ? 'Perfect Day' : 'Perfect Days'], [worked, worked === 1 ? 'workout' : 'workouts'], [run, 'day streak']].map(([n, t]) => (
+          <View key={t} style={{ flex: 1, paddingRight: 6 }}>
+            <Text style={{ fontFamily: F.big, fontSize: 34, lineHeight: 38, color: C.onAccent }}>{n}</Text><P size={14} color={C.onAccent}>{t}</P>
           </View>
         ))}
       </View>
@@ -80,11 +81,13 @@ export function Calendar({ openDay, log, start }: { openDay?: (d: string) => voi
             <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: met ? C.main : C.line, alignItems: 'center', justifyContent: 'center' }}>{met && <Tick size={14} />}</View>
               <View style={{ flex: 1 }}><P>{g.name}</P></View>
-              <P size={15} color={C.soft}>{g.workout ? (met ? 'Met' : 'Not met') : `${v.toLocaleString('en-US')} of ${g.target.toLocaleString('en-US')}`}</P>
+              <P size={15} color={C.soft}>{g.target === 1 && !g.unit ? (met ? 'Done' : 'Not done') : `${v.toLocaleString('en-US')} of ${g.target.toLocaleString('en-US')}`}</P>
             </View>
           );
         })}
         {ate.items > 0 && <P>{ate.calories.toLocaleString('en-US')} calories, {ate.protein.toLocaleString('en-US')} g protein</P>}
+        {!log && picked <= today && goals.some((g) => g.kind === 'scripture') && <P>Verse: {verseFor(picked).ref}</P>}
+        {!log && !!store.s.prayers[picked] && <P>Prayer: {store.s.prayers[picked]}</P>}
         {!!day?.note && <P color={C.soft}>{day.note}</P>}
         {openDay && <Button kind="quiet" label={picked > today ? 'Plan this day' : 'Open this day'} onPress={() => openDay(picked)} />}
       </View>

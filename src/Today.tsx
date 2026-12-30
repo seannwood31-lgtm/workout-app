@@ -1,25 +1,30 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DEMO } from './config';
+import { Devotion } from './Devotion';
 import {
-  addDays, copyExercises, dateOf, emptyDay, endGoal, goalScore, goalsOn, pastWorkouts, progressOf, streak,
-  summary, tickSet, uid, weekOf, type Exercise, type Kind,
+  addDays, copyExercises, dateOf, dayScore, emptyDay, endGoal, goalScore, goalsOn, ME, missingHabits, pastWorkouts, progressOf, streak,
+  summary, tickSet, uid, weekOf, workoutMinutes, type Exercise, type Kind,
 } from './logic';
 import { FoodLog } from './FoodLog';
 import { useStore } from './store';
 import { THEMES, type ThemeId } from './themes';
+import { greeting, lineFor } from './verses';
 import { Button, C, Choice, F, Field, H, num, P, Plate, Sheet, Tick } from './ui';
 
 const long = (k: string) => dateOf(k).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
 export function Today({ date, setDate }: { date: string; setDate: (d: string) => void }) {
-  const { s, today, updateDay } = useStore();
+  const { s, today, me, updateDay } = useStore();
   const pad = useSafeAreaInsets();
   const [editing, setEditing] = useState<Exercise | 'new' | null>(null);
   const [sheet, setSheet] = useState<'goals' | 'repeat' | 'colors' | null>(null);
   const day = s.days[date] ?? emptyDay();
   const goals = goalsOn(s, date);
   const score = goalScore(s, date);
+  const points = dayScore(s, date);
+  const who = DEMO ? s.members.find((m) => m.id === ME)?.name : me?.name;
   const run = streak(s, today);
   const future = date > today;
   const past = pastWorkouts(s, date);
@@ -31,6 +36,7 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
       <View style={{ backgroundColor: C.head, paddingTop: pad.top + 16, paddingBottom: 20 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12 }}>
           <View style={{ flex: 1, gap: 4 }}>
+            {date === today && <P color={C.onHead} bold>{greeting(new Date().getHours())}{who ? `, ${who.split(' ')[0]}` : ''}</P>}
             <H color={C.onHead} size={42}>{name}</H>
             <P color={C.headPale}>
               {future ? 'Plan ahead' : score.total === 0 ? 'No goals set for this day' : `${score.met} of ${score.total} goals met`}
@@ -41,8 +47,11 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
             style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.headTrack, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
             {[C.onHead, C.accent, C.headPale].map((x, i) => <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: x }} />)}
           </Pressable>
-          <Plate size={96} part={score.total ? score.met / score.total : 0} label={`${score.met}/${score.total}`}
-            ink={C.onHead} track={C.headTrack} color={C.accent} fullInk={C.onAccent} />
+          <View accessibilityLabel={`Discipline Score ${points ?? 0} out of 100`} style={{ alignItems: 'center', gap: 4 }}>
+            <Plate size={88} part={(points ?? 0) / 100} label={String(points ?? 0)}
+              ink={C.onHead} track={C.headTrack} color={C.accent} fullInk={C.onAccent} />
+            <Text style={{ fontSize: 12, color: C.headPale }}>Discipline Score</Text>
+          </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 18, paddingHorizontal: 8 }}>
           <Week label="Previous week" sign="‹" onPress={() => setDate(addDays(date, -7))} />
@@ -61,9 +70,18 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
         </View>
       </View>
 
+      {score.all && (
+        <View style={{ backgroundColor: C.accent, paddingVertical: 14, paddingHorizontal: 20 }}>
+          <H color={C.onAccent}>Perfect Day</H><P color={C.onAccent}>You met every goal.</P>
+        </View>
+      )}
+      <Devotion date={date} line={date === today ? lineFor(date) : ''} />
+
       <View style={{ padding: 20, gap: 14 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={{ flex: 1 }}><H>{day.rest ? 'Rest day' : day.title || 'Workout'}</H></View>
+          <View style={{ flex: 1 }}><H>{day.rest ? 'Rest day' : day.title || 'Workout'}</H>
+            {!day.rest && day.exercises.length > 0 && <P size={15} color={C.soft}>{day.exercises.length} {day.exercises.length === 1 ? 'exercise' : 'exercises'}, about {workoutMinutes(day.exercises)} min</P>}
+          </View>
           {!day.exercises.length && (
             <Button small kind="quiet" label={day.rest ? 'Plan a workout' : 'Make it a rest day'}
               onPress={() => updateDay(date, (d) => ({ ...d, plan: undefined, rest: !d.rest, finished: false }))} />
@@ -111,20 +129,37 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
 
       <View style={{ backgroundColor: C.fill, padding: 20, gap: 14 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <View style={{ flex: 1 }}><H>Daily goals</H></View>
+          <View style={{ flex: 1 }}><H>Daily discipline</H></View>
           <Button small kind="main" label="Change goals" onPress={() => setSheet('goals')} />
         </View>
         {goals.map((g) => {
           const v = progressOf(day, g), met = v >= g.target;
           const move = (n: number) => updateDay(date, (d) => ({ ...d, progress: { ...d.progress, [g.id]: Math.max(0, (d.progress[g.id] ?? 0) + n) } }));
+          // One tap habits. The workout and food logging tick themselves.
+          if (g.target === 1 && !g.unit) {
+            const auto = g.workout || g.kind === 'food';
+            return (
+              <Pressable key={g.id} disabled={auto || future} accessibilityRole="checkbox" aria-checked={met} aria-disabled={auto || future} accessibilityLabel={g.name}
+                onPress={() => move(met ? -v : 1)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 }}>
+                <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: met ? C.main : C.white, borderWidth: met ? 0 : 2, borderColor: '#d3d8e2' }}>{met && <Tick />}</View>
+                <View style={{ flex: 1 }}>
+                  <P bold>{g.name}</P>
+                  {auto && !met && <P size={15} color={C.soft}>{g.workout ? 'Finish the workout above' : 'Ticks when you log food below'}</P>}
+                </View>
+              </Pressable>
+            );
+          }
           return (
             <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 }}>
-              <Plate size={40} part={v / g.target} track="#d3d8e2" />
+              <View style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}>
+                <View style={{ position: 'absolute' }}><Plate size={40} part={v / g.target} track="#d3d8e2" /></View>
+                {met && <Tick />}
+              </View>
               <View style={{ flex: 1 }}>
                 <P bold>{g.name}</P>
-                <P size={15} color={C.soft}>{g.workout ? (met ? 'Done' : 'Finish the workout above') : `${v.toLocaleString('en-US')} of ${g.target.toLocaleString('en-US')} ${g.unit}`}</P>
+                <P size={15} color={C.soft}>{`${v.toLocaleString('en-US')} of ${g.target.toLocaleString('en-US')} ${g.unit}`}</P>
               </View>
-              {!g.workout && !future && (
+              {!future && (
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <Step label={`Less: ${g.name}`} sign="−" onPress={() => move(-g.step)} />
                   <Step label={`More: ${g.name}`} sign="+" onPress={() => move(g.step)} />
@@ -272,14 +307,14 @@ function Goals({ onClose }: { onClose: () => void }) {
         <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
             <P bold>{g.name}</P>
-            <P size={15} color={C.soft}>{g.workout ? 'Skipped on rest days' : `${g.target.toLocaleString('en-US')} ${g.unit} a day`}</P>
+            <P size={15} color={C.soft}>{g.workout ? 'Skipped on rest days' : g.kind === 'scripture' ? 'Removing it hides the daily verse' : g.kind === 'food' ? 'Ticks when you log food' : g.target === 1 && !g.unit ? 'Once a day' : `${g.target.toLocaleString('en-US')} ${g.unit} a day`}</P>
           </View>
           <Button small kind="danger" label="Remove" onPress={() => update((o) => ({ ...o, goals: endGoal(o.goals, g.id, today) }))} />
         </View>
       ))}
-      {!active.some((g) => g.workout) && (
-        <Button kind="quiet" label="Bring back the workout goal" onPress={() => update((o) => ({ ...o, goals: [{ id: uid(), name: 'Finish the workout', target: 1, unit: '', step: 1, workout: true, from: today }, ...o.goals] }))} />
-      )}
+      {missingHabits(s.goals, today).map((h) => (
+        <Button key={h.name} kind="quiet" label={`Add "${h.name}"`} onPress={() => update((o) => ({ ...o, goals: [...o.goals, { ...h, id: uid(), from: today }] }))} />
+      ))}
       <H size={22}>Add a goal</H>
       <Field label="Goal" value={name} onChangeText={setName} placeholder="Eat protein" />
       <View style={{ flexDirection: 'row', gap: 10 }}>

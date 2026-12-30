@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { proteinFor, recentFoods, totals, type Food } from './food';
+import { proteinFor, recentFoods, setFood, totals, type Food } from './food';
 import { uid } from './logic';
 import { useStore } from './store';
 import { Button, C, F, Field, H, num, P, Sheet } from './ui';
@@ -13,7 +13,7 @@ export function FoodLog({ date }: { date: string }) {
   const { s, update } = useStore();
   const [sheet, setSheet] = useState<Food | 'new' | 'targets' | null>(null);
   const list = s.food[date] ?? [], sum = totals(list);
-  const save = (next: Food[]) => { update((o) => ({ ...o, food: { ...o.food, [date]: next } })); setSheet(null); };
+  const save = (next: Food[]) => { update((o) => setFood(o, date, next)); setSheet(null); };
   return (
     <View style={{ padding: 20, gap: 14 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>

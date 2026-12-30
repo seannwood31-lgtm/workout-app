@@ -64,10 +64,10 @@ export const P = ({ children, color = C.ink, size = 16, bold }: { children: Reac
 );
 
 export function Button({ label, onPress, kind = 'main', small, disabled }: {
-  label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'yellow' | 'danger'; small?: boolean; disabled?: boolean;
+  label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'light' | 'yellow' | 'danger'; small?: boolean; disabled?: boolean;
 }) {
-  const bg = { main: C.main, quiet: C.fill, yellow: C.accent, danger: C.fill }[kind];
-  const ink = { main: C.onMain, quiet: C.ink, yellow: C.onAccent, danger: C.red }[kind];
+  const bg = { main: C.main, quiet: C.fill, light: C.white, yellow: C.accent, danger: C.fill }[kind];
+  const ink = { main: C.onMain, quiet: C.ink, light: C.ink, yellow: C.onAccent, danger: C.red }[kind];
   return (
     <Pressable accessibilityRole="button" aria-disabled={disabled} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [ui.button, { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.75 : 1 }, small && { paddingHorizontal: 14 }]}>

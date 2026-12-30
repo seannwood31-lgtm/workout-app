@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as L from '../src/logic.ts';
 import { crew, iAm, withCrew, dropOldHistory, freshState, oldHistory, sampleState } from '../src/seed.ts';
 
-const base = () => { const s = freshState('2026-12-01'); s.goals.push({ id: 'w', name: 'Water', target: 8, unit: 'cups', step: 1, from: '2026-12-10' }); return s; };
+const base = () => { const s = freshState('2026-12-01'); s.goals = s.goals.filter((g) => g.workout); s.goals.push({ id: 'w', name: 'Water', target: 8, unit: 'cups', step: 1, from: '2026-12-10' }); return s; };
 const day = (over: Partial<L.Day>): L.Day => ({ ...L.emptyDay(), ...over });
 
 test('dates cross months, years and clock changes', () => {
@@ -60,7 +60,7 @@ test('the old made-up history goes, and anything the person logged stays', () =>
   const made = '2026-12-20', today = '2026-12-30', old = { ...sampleState(L.addDays(made, -35)), days: oldHistory(made) };
   const clean = dropOldHistory(old, today);
   assert.deepEqual(clean.days, {});
-  assert.ok(clean.goals.length === 3 && clean.goals.every((g) => g.from === today));
+  assert.ok(clean.goals.length === 5 && clean.goals.every((g) => g.from === today));
   const mine = { ...old, days: oldHistory(made) };
   mine.days['2026-12-20'] = { ...mine.days['2026-12-20'], note: 'my own note' };
   mine.days['2026-12-25'] = day({ title: 'My legs', finished: true });

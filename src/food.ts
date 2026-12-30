@@ -1,9 +1,13 @@
 // Calories and protein. Pure rules, no React.
-import type { State } from './logic.ts';
+import { markHabit, type State } from './logic.ts';
 
 export type Food = { id: string; name: string; calories: number; protein: number };
 /** Daily targets. Zero means that one isn't being aimed for. */
 export type FoodGoals = { calories: number; protein: number };
+
+/** Replaces a day's food. Having any ticks the food logging habit. */
+export const setFood = (s: State, date: string, list: Food[]): State =>
+  markHabit({ ...s, food: { ...s.food, [date]: list } }, date, 'food', list.length > 0);
 
 const tidy = (n: number) => Math.round(n * 10) / 10;
 export const totals = (list: Food[] = []) => ({

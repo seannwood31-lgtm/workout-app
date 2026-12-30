@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AppState, Platform } from 'react-native';
 import { db, explain, pullGroup, pullMine, push, rpc, type Group } from './cloud';
 import { DEMO } from './config';
-import { emptyDay, keyOf, type Day, type State } from './logic';
+import { emptyDay, keyOf, missingHabits, uid, type Day, type State } from './logic';
 import { dropOldHistory, freshState, sampleState, withCrew } from './seed';
 import { isTheme, type ThemeId } from './themes';
 import { setColors } from './ui';
@@ -42,7 +42,10 @@ export const useStore = () => useContext(StoreContext)!;
 
 /** Fills in what a save from an older version of the app doesn't have. */
 const upgrade = (old: State, today: string): State => {
-  const s = { ...old, splits: old.splits ?? [], food: old.food ?? {}, foodGoals: old.foodGoals ?? null };
+  const s = { ...old, splits: old.splits ?? [], food: old.food ?? {}, foodGoals: old.foodGoals ?? null, prayers: old.prayers ?? {},
+    // The daily discipline list arrived with prayers.
+    goals: old.prayers ? old.goals : [...old.goals, ...missingHabits(old.goals, today).map((h) => ({ ...h, id: uid(), from: today }))],
+  };
   return DEMO ? withCrew(old.food ? s : dropOldHistory(s, today)) : s;
 };
 const start = (today: string) => (DEMO ? sampleState(today) : freshState(today));
