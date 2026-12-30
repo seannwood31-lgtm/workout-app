@@ -4,7 +4,7 @@ import { AppState, Platform } from 'react-native';
 import { db, explain, pullGroup, pullMine, push, rpc, type Group } from './cloud';
 import { DEMO } from './config';
 import { emptyDay, keyOf, type Day, type State } from './logic';
-import { dropOldHistory, freshState, sampleState } from './seed';
+import { dropOldHistory, freshState, sampleState, withCrew } from './seed';
 import { isTheme, type ThemeId } from './themes';
 import { setColors } from './ui';
 import { changes, firstUpload, inviteCode, merge } from './sync';
@@ -43,7 +43,7 @@ export const useStore = () => useContext(StoreContext)!;
 /** Fills in what a save from an older version of the app doesn't have. */
 const upgrade = (old: State, today: string): State => {
   const s = { ...old, splits: old.splits ?? [], food: old.food ?? {}, foodGoals: old.foodGoals ?? null };
-  return DEMO && !old.food ? dropOldHistory(s, today) : s;
+  return DEMO ? withCrew(old.food ? s : dropOldHistory(s, today)) : s;
 };
 const start = (today: string) => (DEMO ? sampleState(today) : freshState(today));
 const read = async <T,>(key: string): Promise<T | null> => {

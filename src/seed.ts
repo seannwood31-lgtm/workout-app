@@ -1,4 +1,4 @@
-import { addDays, dateOf, emptyDay, ME, uid, weekOf, type Day, type Exercise, type State } from './logic.ts';
+import { addDays, dateOf, emptyDay, ME, uid, weekOf, type Day, type Exercise, type Member, type State } from './logic.ts';
 
 const lift = (name: string, sets: number, a: number, b: number, done: number): Exercise => ({
   id: uid(), name, kind: 'strength',
@@ -30,7 +30,19 @@ export const freshState = (today: string): State => ({
   foodGoals: null,
 });
 
-/** Example goals, groupmates and bests for the shared preview. The calendar starts empty. */
+/** Who the shared preview lists. Joey and Eli show nothing until they really join, rather than made-up workouts. */
+export const crew = (): Member[] => [{ id: ME, name: 'Sean' }, { id: 'joey', name: 'Joey', waiting: true }, { id: 'eli', name: 'Eli', waiting: true }];
+/** Swaps the made-up groupmates in an older preview save for the real list. */
+export const withCrew = (s: State): State => (s.members.some((m) => m.id === 'joey') ? s : {
+  ...s, members: crew(), checkIns: s.checkIns.filter((c) => c.member === ME),
+});
+/** Says who is holding this phone, by trading names with someone on the list. */
+export const iAm = (s: State, id: string): State => {
+  const me = s.members.find((m) => m.id === ME), them = s.members.find((m) => m.id === id);
+  return me && them ? { ...s, members: s.members.map((m) => (m.id === ME ? { ...m, name: them.name } : m.id === id ? { ...m, name: me.name } : m)) } : s;
+};
+
+/** Example goals and bests for the shared preview. The calendar starts empty. */
 export const sampleState = (today: string): State => {
   const from = today, s = freshState(today);
   s.goals.push(
@@ -41,17 +53,8 @@ export const sampleState = (today: string): State => {
   s.bests = { bench: { weight: 225, reps: 1 }, curl: { weight: 115, reps: 4 }, crunch: { weight: 60, reps: 12 }, thrust: { weight: 225, reps: 8 } };
 
   s.groupName = 'Lift crew';
-  s.members.push(
-    { id: 'm1', name: 'Maya', sample: true },
-    { id: 'm2', name: 'Dre', sample: true },
-    { id: 'm3', name: 'Theo', sample: true },
-  );
+  s.members = crew();
   s.commitments.push({ id: 'c-mob', name: 'Stretch 10 minutes', perWeek: 3, source: 'checkin' });
-  const past = weekOf(today).filter((d) => d <= today);
-  const add = (member: string, commitment: string, idx: number[]) =>
-    idx.forEach((i) => past[i] && s.checkIns.push({ member, commitment, date: past[i] }));
-  add('m1', 'c-work', [0, 1, 2, 4]); add('m2', 'c-work', [0]); add('m3', 'c-work', [1, 2]);
-  add('m1', 'c-mob', [0, 2]); add('m2', 'c-mob', [1, 2, 3]);
   return s;
 };
 

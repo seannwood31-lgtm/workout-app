@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as L from '../src/logic.ts';
-import { dropOldHistory, freshState, oldHistory, sampleState } from '../src/seed.ts';
+import { crew, iAm, withCrew, dropOldHistory, freshState, oldHistory, sampleState } from '../src/seed.ts';
 
 const base = () => { const s = freshState('2026-12-01'); s.goals.push({ id: 'w', name: 'Water', target: 8, unit: 'cups', step: 1, from: '2026-12-10' }); return s; };
 const day = (over: Partial<L.Day>): L.Day => ({ ...L.emptyDay(), ...over });
@@ -69,4 +69,14 @@ test('the old made-up history goes, and anything the person logged stays', () =>
   assert.ok(kept.goals.every((g) => g.from === '2026-12-20'));
   const own = { ...freshState('2026-12-01'), days: { '2026-12-02': day({ rest: true }) } };
   assert.equal(dropOldHistory(own, today), own);
+});
+test('older saves get the real member list, and anyone on it can say who they are', () => {
+  const old = { ...sampleState('2026-12-30'), members: [{ id: 'me', name: 'You' }, { id: 'm1', name: 'Maya' }], checkIns: [{ member: 'm1', commitment: 'c', date: '2026-12-30' }, { member: 'me', commitment: 'c', date: '2026-12-30' }] };
+  const s = withCrew(old);
+  assert.deepEqual(s.members.map((m) => m.name), ['Sean', 'Joey', 'Eli']);
+  assert.deepEqual(s.checkIns.map((c) => c.member), ['me']);
+  const eli = iAm(s, 'eli');
+  assert.equal(eli.members.find((m) => m.id === 'me')!.name, 'Eli');
+  assert.deepEqual(eli.members.map((m) => m.name).sort(), crew().map((m) => m.name).sort());
+  assert.equal(withCrew(eli), eli);
 });

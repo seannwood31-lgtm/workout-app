@@ -5,8 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Calendar } from './Calendar';
 import { db, explain, rpc, run } from './cloud';
 import { APP_URL, DEMO } from './config';
-import { addDays, dateOf, ME, uid, weekOf, weekStanding, type Commitment, type Crew, type Member } from './logic';
-import { freshState } from './seed';
+import { addDays, dateOf, goalScore, ME, streak, uid, weekOf, weekStanding, type Commitment, type Crew, type Member } from './logic';
+import { crew as startingCrew, freshState, iAm } from './seed';
 import { useStore } from './store';
 import { inviteCode } from './sync';
 import { Button, C, Choice, F, Field, H, num, P, Sheet, Tick } from './ui';
@@ -140,8 +140,7 @@ function LiveGroup() {
   const { busy, error, act } = useAction();
   // Your own log comes from this phone, so a set you just ticked shows at once.
   const crew: Crew = { logs: { ...g!.logs, [me!.id]: s }, checkIns: g!.checkIns };
-  const members = g!.members.map((m) => (m.id === me!.id ? { ...m, name: 'You' } : m));
-  const log = viewing && crew.logs[viewing.id];
+  const members = g!.members.map((m) => (m.id === me!.id ? { ...m, name: `${m.name} (you)` } : m));
   return (
     <>
       <Board name={g!.name} crew={crew} members={members} mine={me!.id} commitments={g!.commitments}
@@ -166,12 +165,7 @@ function LiveGroup() {
         )}
         <Button label="Add a commitment" onPress={() => setSheet('add')} />
       </Board>
-      {viewing && log && (
-        <Sheet title={viewing.id === me!.id ? 'Your calendar' : viewing.name} onClose={() => setViewing(null)}>
-          {viewing.id !== me!.id && <P size={15} color={C.soft}>The last three months. Only {viewing.name} can change this.</P>}
-          <Calendar log={log} />
-        </Sheet>
-      )}
+      {viewing && <MemberSheet member={viewing} mine={me!.id} crew={crew} commitments={g!.commitments} onClose={() => setViewing(null)} />}
       {sheet === 'add' && (
         <AddCommitment onClose={() => setSheet(null)} onSave={async (c) => {
           try {
@@ -189,21 +183,31 @@ function LiveGroup() {
 
 function InviteSheet({ onClose }: { onClose: () => void }) {
   const { group: g, me, sync } = useStore();
-  const [copied, setCopied] = useState(false);
   const { busy, error, act } = useAction();
   const base = Platform.OS === 'web' ? window.location.origin + window.location.pathname : APP_URL;
   const link = base ? `${base.replace(/\/$/, '')}/?join=${g!.code}` : g!.code;
-  const canShare = Platform.OS !== 'web' || !!navigator.share;
   return (
     <Sheet title={`Invite to ${g!.name}`} onClose={onClose}>
       <P>Send this link to your friends. They make an account, then they're in.</P>
-      <View style={{ backgroundColor: C.fill, borderRadius: 14, padding: 16 }}><Text selectable style={{ fontSize: 17, color: C.ink }}>{link}</Text></View>
-      {canShare && <Button label="Send link" onPress={() => { Share.share({ message: `Join ${g!.name} on our workout app: ${link}` }).catch(() => {}); }} />}
-      <Button kind={canShare ? 'quiet' : 'main'} label={copied ? 'Copied' : 'Copy link'} onPress={async () => { try { setCopied(await Clipboard.setStringAsync(link)); } catch { setCopied(false); } }} />
+      <LinkBox link={link} message={`Join ${g!.name} on our workout app`} />
       <P size={15} color={C.soft}>Anyone with the link can join and see everyone's workouts and goals, so only send it to people you want in.</P>
-      {g!.owner === me!.id && <Button kind="quiet" disabled={busy} label="Make a new link and stop the old one" onPress={() => act(async () => { await rpc('new_invite'); await sync(); setCopied(false); })} />}
+      {g!.owner === me!.id && <Button kind="quiet" disabled={busy} label="Make a new link and stop the old one" onPress={() => act(async () => { await rpc('new_invite'); await sync(); })} />}
       <Problem text={error} />
     </Sheet>
+  );
+}
+
+/** A link with buttons to send or copy it. */
+function LinkBox({ link, message }: { link: string; message: string }) {
+  // The link that was copied, so a new link asks to be copied again.
+  const [copied, setCopied] = useState('');
+  const canShare = Platform.OS !== 'web' || !!navigator.share;
+  return (
+    <>
+      <View style={{ backgroundColor: C.fill, borderRadius: 14, padding: 16 }}><Text selectable style={{ fontSize: 17, color: C.ink }}>{link}</Text></View>
+      {canShare && <Button label="Send link" onPress={() => { Share.share({ message: `${message}: ${link}` }).catch(() => {}); }} />}
+      <Button kind={canShare ? 'quiet' : 'main'} label={copied === link ? 'Copied' : 'Copy link'} onPress={async () => { try { if (await Clipboard.setStringAsync(link)) setCopied(link); } catch { setCopied(''); } }} />
+    </>
   );
 }
 
@@ -250,22 +254,39 @@ function DemoGroup() {
   const { s, today, update } = useStore();
   const [adding, setAdding] = useState(false);
   const [clearing, setClearing] = useState(false);
-  const samples = s.members.some((m) => m.sample);
+  const [inviting, setInviting] = useState(false);
+  const [viewing, setViewing] = useState<Member | null>(null);
+  const crew: Crew = { logs: { [ME]: s }, checkIns: s.checkIns };
+  const members = s.members.map((m) => (m.id === ME ? { ...m, name: `${m.name} (you)` } : m));
   const mineToday = (c: Commitment) => (x: { member: string; commitment: string; date: string }) => x.member === ME && x.commitment === c.id && x.date === today;
   return (
     <>
-      <Board name={s.groupName} crew={{ logs: { [ME]: s }, checkIns: s.checkIns }} members={s.members} mine={ME} commitments={s.commitments}
-        note={samples ? 'Maya, Dre and Theo are samples. This preview page can\'t connect friends. The full app can.' : ''}
+      <Board name={s.groupName} crew={crew} members={members} mine={ME} commitments={s.commitments}
+        note="" onMember={setViewing}
+        header={<Button kind="yellow" label="Invite friends" onPress={() => setInviting(true)} />}
         onCheckIn={(c, on) => update((o) => ({ ...o, checkIns: on ? o.checkIns.filter((x) => !mineToday(c)(x)) : [...o.checkIns, { member: ME, commitment: c.id, date: today }] }))}
         onDrop={(c) => update((o) => ({ ...o, commitments: o.commitments.filter((x) => x.id !== c.id) }))}>
         <Button label="Add a commitment" onPress={() => setAdding(true)} />
-        {samples && <Button kind="quiet" label="Clear samples and start my own" onPress={() => setClearing(true)} />}
+        <Button kind="quiet" label="Erase my log and start over" onPress={() => setClearing(true)} />
       </Board>
       {adding && <AddCommitment onClose={() => setAdding(false)} onSave={async (c) => { update((o) => ({ ...o, commitments: [...o.commitments, { ...c, id: uid() }] })); return ''; }} />}
+      {viewing && (
+        <MemberSheet member={viewing} mine={ME} crew={crew} commitments={s.commitments} onClose={() => setViewing(null)}>
+          <Button label="Invite friends" onPress={() => { setViewing(null); setInviting(true); }} />
+          <Button kind="quiet" label={`I'm ${viewing.name}`} onPress={() => { update((o) => iAm(o, viewing.id)); setViewing(null); }} />
+        </MemberSheet>
+      )}
+      {inviting && (
+        <Sheet title="Invite friends" onClose={() => setInviting(false)}>
+          <P>This page keeps everything on one phone, so it can't connect you. The full app can:</P>
+          <P>1. Open the link below and tap Group.{'\n'}2. Make an account and start your group.{'\n'}3. Tap Invite friends to get your group's own invite link.</P>
+          <LinkBox link={`${APP_URL}/`} message="Our workout app" />
+        </Sheet>
+      )}
       {clearing && (
-        <Sheet title="Start your own log?" onClose={() => setClearing(false)}>
+        <Sheet title="Start over?" onClose={() => setClearing(false)}>
           <P>This deletes every workout, goal and group entry on this phone, including anything you added.</P>
-          <Button label="Delete and start fresh" onPress={() => { update(() => freshState(today)); setClearing(false); }} />
+          <Button label="Delete and start fresh" onPress={() => { update(() => ({ ...freshState(today), members: startingCrew() })); setClearing(false); }} />
         </Sheet>
       )}
     </>
@@ -276,13 +297,14 @@ function DemoGroup() {
 
 function Board({ name, crew, members, mine, commitments, note, error = '', header, children, onMember, onCheckIn, onDrop }: {
   name: string; crew: Crew; members: Member[]; mine: string; commitments: Commitment[]; note: string; error?: string;
-  header?: ReactNode; children: ReactNode; onMember?: (m: Member) => void; onCheckIn: (c: Commitment, on: boolean) => void; onDrop: (c: Commitment) => void;
+  header?: ReactNode; children: ReactNode; onMember: (m: Member) => void; onCheckIn: (c: Commitment, on: boolean) => void; onDrop: (c: Commitment) => void;
 }) {
   const { today } = useStore();
   const pad = useSafeAreaInsets();
   const [nudge, setNudge] = useState('');
-  const need = members.length * commitments.reduce((n, c) => n + c.perWeek, 0);
-  const got = members.flatMap((m) => commitments.map((c) => Math.min(c.perWeek, weekStanding(crew, m.id, c, today).count))).reduce((a, b) => a + b, 0);
+  const joined = members.filter((m) => !m.waiting);
+  const need = joined.length * commitments.reduce((n, c) => n + c.perWeek, 0);
+  const got = joined.flatMap((m) => commitments.map((c) => Math.min(c.perWeek, weekStanding(crew, m.id, c, today).count))).reduce((a, b) => a + b, 0);
   const left = 7 - weekOf(today).indexOf(today);
   const send = (m: Member, c: Commitment, short: number) => {
     const text = `Hey ${m.name}, you have ${short} to go on "${c.name}" this week. You've got this!`;
@@ -306,20 +328,17 @@ function Board({ name, crew, members, mine, commitments, note, error = '', heade
         {header}
       </View>
 
-      {onMember && (
-        <View style={{ padding: 20, paddingBottom: 4, gap: 10 }}>
-          <H>Members</H>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            {members.map((m, i) => (
-              <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={`See ${m.name === 'You' ? 'your' : `${m.name}'s`} calendar`} onPress={() => onMember(m)}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.fill, borderRadius: 14, padding: 10, paddingRight: 16, maxWidth: '100%' }}>
-                <Badge name={m.name} i={i} />
-                <View style={{ flexShrink: 1 }}><P bold>{m.name}</P><P size={14} color={C.soft}>{todayLine(crew, m.id, today)}</P></View>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      )}
+      <View style={{ padding: 20, paddingBottom: 4 }}>
+        <H>Members</H>
+        {members.map((m, i) => (
+          <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={m.id === mine ? 'See your page' : `See ${m.name}'s page`} onPress={() => onMember(m)}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
+            <Badge name={m.name} i={i} />
+            <View style={{ flex: 1 }}><P size={18} bold>{m.name}</P><P size={15} color={C.soft}>{m.waiting ? "Hasn't joined yet" : todayLine(crew, m.id, today)}</P></View>
+            <Text style={{ fontSize: 26, color: C.soft }}>›</Text>
+          </Pressable>
+        ))}
+      </View>
       {!!error && <View style={{ padding: 20, paddingBottom: 0 }}><Problem text={error} /></View>}
 
       {commitments.map((c, ci) => {
@@ -333,13 +352,13 @@ function Board({ name, crew, members, mine, commitments, note, error = '', heade
               </View>
               {c.source === 'checkin' && <Button small kind={on ? 'yellow' : 'main'} label={on ? 'Checked in' : 'Check in'} onPress={() => onCheckIn(c, on)} />}
             </View>
-            {members.map((m, i) => {
+            {joined.map((m) => {
               const w = weekStanding(crew, m.id, c, today);
               const bad = w.pace === 'at risk' || w.pace === 'missed';
               return (
                 <View key={m.id} style={{ gap: 8 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 }}>
-                    <Badge name={m.name} i={i} />
+                    <Badge name={m.name} i={members.indexOf(m)} />
                     <View style={{ flex: 1 }}><P bold>{m.name}</P><P size={15} color={bad ? C.red : C.soft}>{paceText[w.pace]}</P></View>
                     {m.id !== mine && w.need > 0 && <Button small kind="quiet" label="Nudge" onPress={() => send(m, c, w.need)} />}
                     <Text style={{ fontFamily: F.big, fontSize: 28, color: C.ink, minWidth: 40, textAlign: 'right' }}>{w.count}/{c.perWeek}</Text>
@@ -375,6 +394,52 @@ function Board({ name, crew, members, mine, commitments, note, error = '', heade
     </ScrollView>
   );
 }
+
+/** One person's page: today, this week, then their calendar. children shows only for someone who hasn't joined. */
+function MemberSheet({ member: m, mine, crew, commitments, onClose, children }: {
+  member: Member; mine: string; crew: Crew; commitments: Commitment[]; onClose: () => void; children?: ReactNode;
+}) {
+  const { today } = useStore();
+  const log = crew.logs[m.id];
+  if (!log) return (
+    <Sheet title={m.name} onClose={onClose}>
+      <P>{m.name} hasn't joined yet. Once they do, their workouts, goals and calendar show up here.</P>
+      {children}
+    </Sheet>
+  );
+  const day = log.days[today], goals = goalScore(log, today), run = streak(log, today);
+  return (
+    <Sheet title={m.name} onClose={onClose}>
+      {m.id !== mine && <P size={15} color={C.soft}>Only {m.name} can change this.</P>}
+      <View style={{ backgroundColor: C.fill, borderRadius: 16, padding: 16, gap: 8 }}>
+        <P size={15} color={C.soft}>Today</P>
+        <H>{todayLine(crew, m.id, today)}</H>
+        {!day?.rest && day?.exercises.map((e) => (
+          <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+            <View style={{ flexShrink: 1 }}><P>{e.name}</P></View>
+            <P color={C.soft}>{e.sets.filter((x) => x.done).length} of {e.sets.length} {e.kind === 'cardio' ? 'done' : 'sets'}</P>
+          </View>
+        ))}
+        {goals.total > 0 && <P>{goals.met} of {goals.total} daily goals met{run > 1 ? `. ${run}-day streak` : ''}</P>}
+      </View>
+      {commitments.length > 0 && (
+        <View style={{ gap: 6 }}>
+          <H size={22}>This week</H>
+          {commitments.map((c) => {
+            const w = weekStanding(crew, m.id, c, today);
+            return (
+              <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={{ flex: 1 }}><P bold>{c.name}</P><P size={15} color={C.soft}>{paceText[w.pace]}</P></View>
+                <Text style={{ fontFamily: F.big, fontSize: 28, color: C.ink }}>{w.count}/{c.perWeek}</Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
+      <Calendar log={log} />
+    </Sheet>
+  );
+}
 const Badge = ({ name, i }: { name: string; i: number }) => (
   <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS[i % COLORS.length], alignItems: 'center', justifyContent: 'center' }}>
     <Text style={{ fontFamily: F.big, fontSize: 20, color: i % COLORS.length === 2 ? C.ink : C.white }}>{[...name][0]?.toUpperCase()}</Text>
@@ -385,6 +450,7 @@ const todayLine = (crew: Crew, id: string, today: string) => {
   const d = crew.logs[id]?.days[today];
   if (d?.finished) return `${d.title || 'Workout'} done`;
   if (d?.rest) return 'Rest day';
+  if (d?.exercises.some((e) => e.sets.some((x) => x.done))) return `${d.title || 'Workout'} under way`;
   if (d?.exercises.length) return `${d.title || 'Workout'} planned`;
   return crew.logs[id]?.days[addDays(today, -1)]?.finished ? 'Worked out yesterday' : 'Nothing yet today';
 };

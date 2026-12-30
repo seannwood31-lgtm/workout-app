@@ -30,7 +30,12 @@ export type Goal = {
 };
 /** The part of a person's data their group can see. */
 export type Log = { days: Record<string, Day>; goals: Goal[] };
-export type Member = { id: string; name: string; sample?: boolean };
+export type Member = {
+  id: string;
+  name: string;
+  /** On the list, but not in the group yet, so there is nothing of theirs to show. */
+  waiting?: boolean;
+};
 export type Commitment = {
   id: string;
   name: string;
