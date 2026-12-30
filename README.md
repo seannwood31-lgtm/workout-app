@@ -39,9 +39,18 @@ The app is at https://workout-app-0nuc.netlify.app. Netlify builds and publishes
 
 `.github/workflows/site.yml` runs the type check, tests and a web build on every push, and puts a backup copy at https://seannwood31-lgtm.github.io/workout-app/ on GitHub Pages. Both copies use the same accounts and groups, and invite links always point to the main address.
 
+## Welcome and setup
+
+`src/Welcome.tsx` is the first screen and the account form. A new account then gets the questions in `src/Setup.tsx`, one per screen. `src/onboarding.ts` turns the answers into habits, food targets and a four-week plan, and every question says what its answer changes. Accounts made before setup existed are never sent there; they can start it from **Change goals**. Calories use the Mifflin-St Jeor formula, for adults only. Sign-in is by email: Apple needs a paid developer account and Google needs a Google Cloud project.
+
+Reminders are calendar files in `public/`, because a website can't alert a phone by itself without a push server.
+
 ## How levels work
 
-Targets come from [Strength Level](https://strengthlevel.com/strength-standards)'s averages, read on 2026-12-30, scaled to body weight and height in `src/strength.ts`. Growth with body weight was fitted to their bench press table and is used for every lift. The height rule is our own estimate based on [Ford et al. 2000](https://pubmed.ncbi.nlm.nih.gov/10956351/).
+A body part's level is the average of every lift logged for it, with big compound lifts counting more. Each lift uses the best set from its three best workouts of the last 90 days it was trained. A set typed in on Body fills in until there are three.
+
+
+Targets come from [Strength Level](https://strengthlevel.com/strength-standards)'s averages, read on 2026-12-30, scaled to body weight and height in `src/strength.ts`. Growth with body weight was fitted to their bench press table and is used for every lift that has a weight. Push-ups, pull-ups, dips and sit-ups are scored in reps. The height rule is our own estimate based on [Ford et al. 2000](https://pubmed.ncbi.nlm.nih.gov/10956351/).
 
 ## How workouts are built
 

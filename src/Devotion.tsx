@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { goalsOn, markHabit, progressOf, type Habit } from './logic';
 import { useStore } from './store';
 import { Button, C, Field, H, P, Sheet } from './ui';
@@ -9,29 +9,52 @@ import { verseFor } from './verses';
 export function Devotion({ date, line }: { date: string; line: string }) {
   const { s, today, update } = useStore();
   const [praying, setPraying] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [text, setText] = useState('');
+  // Once read, the verse folds away until the person asks for it again.
+  const [again, setAgain] = useState(false);
   const state = (kind: Habit) => {
     const g = goalsOn(s, date).find((x) => x.kind === kind);
     return g && { met: progressOf(s.days[date], g) >= g.target };
   };
-  const read = state('scripture'), prayer = state('prayer'), verse = verseFor(date), future = date > today;
-  if (!read && !line) return null;
+  const read = state('scripture'), prayer = state('prayer'), journal = state('journal'), verse = verseFor(date, s.about?.strengthen), future = date > today;
+  if (!read && !prayer && !journal && !line) return null;
+  // Regular readers get the whole chapter one tap away.
+  const chapter = s.about?.scripture === 'daily' || s.about?.scripture === 'weekly' ? verse.ref.replace(/:.*$/, '') : '';
   return (
     <View style={{ padding: 20, gap: 12, backgroundColor: C.fill }}>
       {!!line && <P bold>{line}</P>}
-      {read && (
+      {read?.met && !again && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1 }}><P bold>{verse.ref}</P><P size={14} color={C.soft}>{date === today ? "You've read today's verse" : 'Verse read'}</P></View>
+          <Button small kind="light" label="Read again" onPress={() => setAgain(true)} />
+        </View>
+      )}
+      {read && (!read.met || again) && (
         <>
           <P size={14} color={C.soft} bold>Verse of the day</P>
           <H size={24}>{verse.text}</H>
           <P size={15} color={C.soft}>{verse.ref}, World English Bible</P>
           <P>{verse.thought}</P>
+          {!!chapter && <View style={{ alignItems: 'flex-start' }}><Button small kind="light" label={`Read all of ${chapter}`} onPress={() => { Linking.openURL(`https://www.biblegateway.com/passage/?search=${encodeURIComponent(chapter)}&version=WEB`).catch(() => {}); }} /></View>}
         </>
       )}
-      {!future && (read || prayer) && (
+      {!future && (read || prayer || journal) && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          {read && <Button kind={read.met ? 'yellow' : 'main'} label={read.met ? 'Read' : 'Mark as read'} onPress={() => update((o) => markHabit(o, date, 'scripture', !read.met))} />}
-          {prayer && <Button kind={prayer.met ? 'yellow' : read ? 'light' : 'main'} label={prayer.met ? 'Prayed' : 'Pray'} onPress={() => { setText(s.prayers[date] ?? ''); setPraying(true); }} />}
+          {read && !read.met && <Button label="Mark as read" onPress={() => { setAgain(false); update((o) => markHabit(o, date, 'scripture', true)); }} />}
+          {read?.met && again && <Button kind="light" label="Hide verse" onPress={() => setAgain(false)} />}
+          {read?.met && again && <Button kind="light" label="Mark as not read" onPress={() => { setAgain(false); update((o) => markHabit(o, date, 'scripture', false)); }} />}
+          {prayer && <Button kind={prayer.met ? 'yellow' : read && !read.met ? 'light' : 'main'} label={prayer.met ? 'Prayed' : 'Pray'} onPress={() => { setText(s.prayers[date] ?? ''); setPraying(true); }} />}
+          {journal && <Button kind={journal.met ? 'yellow' : 'light'} label={journal.met ? 'Journaled' : 'Journal'} onPress={() => { setText(s.journal[date] ?? ''); setWriting(true); }} />}
         </View>
+      )}
+      {writing && (
+        <Sheet title="Journal" onClose={() => setWriting(false)}>
+          <P>{s.about?.strengthen?.includes('gratitude') ? 'What are three things you\'re grateful for today?' : 'What went well today? What would you do differently?'}</P>
+          <Field multiline label="Journal entry" value={text} onChangeText={setText} placeholder="Only you can see this" />
+          <Button label="Save entry" onPress={() => { update((o) => markHabit({ ...o, journal: { ...o.journal, [date]: text.trim() } }, date, 'journal', true)); setWriting(false); }} />
+          {journal?.met && <Button kind="quiet" label="Mark as not done" onPress={() => { update((o) => markHabit(o, date, 'journal', false)); setWriting(false); }} />}
+        </Sheet>
       )}
       {praying && (
         <Sheet title="Daily prayer" onClose={() => setPraying(false)}>

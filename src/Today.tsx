@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DEMO } from './config';
 import { Devotion } from './Devotion';
 import {
-  addDays, copyExercises, dateOf, dayScore, emptyDay, endGoal, goalScore, goalsOn, ME, missingHabits, pastWorkouts, progressOf, streak,
+  addDays, copyExercises, dateOf, dayScore, emptyDay, endGoal, goalScore, goalsOn, JOURNAL, ME, missingHabits, pastWorkouts, progressOf, streak,
   summary, tickSet, uid, weekOf, workoutMinutes, type Exercise, type Kind,
 } from './logic';
 import { FoodLog } from './FoodLog';
@@ -76,7 +76,7 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
           <H color={C.onAccent}>Perfect Day</H><P color={C.onAccent}>You met every goal.</P>
         </View>
       )}
-      <Devotion date={date} line={date === today ? lineFor(date) : ''} />
+      <Devotion date={date} line={date === today ? lineFor(date, s.about?.blocker) : ''} />
 
       <View style={{ padding: 20, gap: 14 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -313,7 +313,7 @@ function Goals({ onClose }: { onClose: () => void }) {
           <Button small kind="danger" label="Remove" onPress={() => update((o) => ({ ...o, goals: endGoal(o.goals, g.id, today) }))} />
         </View>
       ))}
-      {missingHabits(s.goals, today).map((h) => (
+      {[...missingHabits(s.goals, today), ...(active.some((g) => g.kind === 'journal') ? [] : [JOURNAL])].map((h) => (
         <Button key={h.name} kind="quiet" label={`Add "${h.name}"`} onPress={() => update((o) => ({ ...o, goals: [...o.goals, { ...h, id: uid(), from: today }] }))} />
       ))}
       <H size={22}>Add a goal</H>
@@ -324,6 +324,7 @@ function Goals({ onClose }: { onClose: () => void }) {
       </View>
       {!!error && <P color={C.red} bold>{error}</P>}
       <Button label="Add goal" onPress={add} />
+      {!DEMO && <Button kind="quiet" label="Answer the setup questions" onPress={() => { onClose(); update((o) => ({ ...o, about: { ...o.about, at: undefined, done: undefined, habits: undefined, again: true } })); }} />}
     </Sheet>
   );
 }

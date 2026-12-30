@@ -29,6 +29,7 @@ export const freshState = (today: string): State => ({
   food: {},
   foodGoals: null,
   prayers: {},
+  journal: {},
   weights: {},
   measures: {},
 });

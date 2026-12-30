@@ -97,8 +97,9 @@ export function Calendar({ openDay, log, start }: { openDay?: (d: string) => voi
           );
         })}
         {ate.items > 0 && <P>{ate.calories.toLocaleString('en-US')} calories, {ate.protein.toLocaleString('en-US')} g protein</P>}
-        {!log && picked <= today && goals.some((g) => g.kind === 'scripture') && <P>Verse: {verseFor(picked).ref}</P>}
+        {!log && picked <= today && goals.some((g) => g.kind === 'scripture') && <P>Verse: {verseFor(picked, store.s.about?.strengthen).ref}</P>}
         {!log && !!store.s.prayers[picked] && <P>Prayer: {store.s.prayers[picked]}</P>}
+        {!log && !!store.s.journal[picked] && <P>Journal: {store.s.journal[picked]}</P>}
         {!!day?.note && <P color={C.soft}>{day.note}</P>}
         {openDay && <Button kind="quiet" label={picked > today ? 'Plan this day' : 'Open this day'} onPress={() => openDay(picked)} />}
       </View>

@@ -29,6 +29,7 @@ export function Progress() {
 
       <View style={{ gap: 12 }}>
         <Top title="Weight" label="Log weight" onPress={() => setSheet('weight')} />
+        {!!s.about?.goalWeight && weight !== null && <P>{Math.abs(weight - s.about.goalWeight) < 0.5 ? `You're at your goal of ${s.about.goalWeight} lb.` : `Goal ${s.about.goalWeight} lb, ${Math.round(Math.abs(weight - s.about.goalWeight) * 10) / 10} lb to ${weight > s.about.goalWeight ? 'lose' : 'gain'}.`}</P>}
         {weights.length > 1 ? <WeightChart points={weights} /> : <P color={C.soft}>{weights.length ? 'Log one more day to see your chart.' : 'Log your weight to start a chart.'}</P>}
       </View>
 

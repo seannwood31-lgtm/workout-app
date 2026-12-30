@@ -8,3 +8,9 @@
 
 [build.environment]
   NODE_VERSION = "24"
+
+# So phones offer to add the reminders to the calendar.
+[[headers]]
+  for = "/*.ics"
+  [headers.values]
+    Content-Type = "text/calendar; charset=utf-8"

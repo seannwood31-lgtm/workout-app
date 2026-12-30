@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addDays, dateOf, emptyDay, monthGrid, uid } from './logic';
 import { planMonth, removable, removePlan, usualDays } from './month';
 import {
-  addToDay, dose, fromTemplate, generate, levelsOf, newDay, partById, rebuild, swap, TEMPLATES, tipFor, togglePart,
+  addToDay, dose, fromTemplate, generate, levelsOf, newDay, partById, rebuild, styleOf, swap, TEMPLATES, tipFor, togglePart,
   type Planned, type Split, type SplitDay,
 } from './plan';
 import { useStore } from './store';
@@ -27,7 +27,7 @@ export function Lifts({ openToday, openCalendar }: { openToday: () => void; open
   const { s, update } = useStore();
   const pad = useSafeAreaInsets();
   const [open, setOpen] = useState<Open | null>(null);
-  const levels = levelsOf(s);
+  const levels = levelsOf(s), how = styleOf(s);
   const close = () => setOpen(null);
   const setSplits = (fn: (list: Split[]) => Split[]) => update((o) => ({ ...o, splits: fn(o.splits) }));
   const setSplit = (id: string, fn: (x: Split) => Split) => setSplits((list) => list.map((x) => (x.id === id ? fn(x) : x)));
@@ -92,7 +92,7 @@ export function Lifts({ openToday, openCalendar }: { openToday: () => void; open
         </Sheet>
       )}
       {open?.at === 'new' && (
-        <NewSplit onClose={close} onPick={(x) => { setSplits((list) => [...list, x]); setOpen({ at: 'split', split: x.id }); }} make={(t) => fromTemplate(t, levels)} />
+        <NewSplit onClose={close} onPick={(x) => { setSplits((list) => [...list, x]); setOpen({ at: 'split', split: x.id }); }} make={(t) => fromTemplate(t, levels, how)} />
       )}
       {open?.at === 'month' && <MonthSheet first={open.split} onClose={close} openCalendar={openCalendar} />}
       {open?.at === 'split' && split && (
@@ -228,8 +228,8 @@ function MonthSheet({ first, onClose, openCalendar }: { first?: string; onClose:
   const { s, today, update } = useStore();
   // Made once, so the choices keep their ids while the sheet is open.
   const [choices] = useState<Split[]>(() => {
-    const levels = levelsOf(s);
-    return [...s.splits.filter((x) => x.days.some((d) => d.moves.length)), ...TEMPLATES.map((t) => fromTemplate(t, levels))];
+    const levels = levelsOf(s), how = styleOf(s);
+    return [...s.splits.filter((x) => x.days.some((d) => d.moves.length)), ...TEMPLATES.map((t) => fromTemplate(t, levels, how))];
   });
   const [split, setSplit] = useState(() => choices.find((x) => x.id === first) ?? choices[0]);
   const [weekdays, setWeekdays] = useState(() => usualDays(split.days.length));
@@ -286,17 +286,17 @@ function PartWorkout({ part, level, onClose, onSplit, openToday }: {
 }) {
   const { s } = useStore();
   const [version, setVersion] = useState(0);
-  const levels = levelsOf(s), moves = generate([part], levels, version), name = partById(part)!.name;
+  const levels = levelsOf(s), how = styleOf(s), moves = generate([part], levels, version, how), name = partById(part)!.name;
   return (
     <Sheet title={`${name} workout`} onClose={onClose}>
       <P size={15} color={C.soft}>
-        {level === undefined ? 'You have no level here yet, so this is a starter amount. Log a best on the Body tab to tune it.' : `Built for your level: ${levelName(level)}.`}
+        {level === undefined ? 'You have no level here yet, so this is a starter amount. Check off a few sets to tune it.' : `Built for your level: ${levelName(level)}.`}
         {' '}Do it twice a week, with a day or two between.
       </P>
       {moves.map((m) => <View key={m.name} style={{ flexDirection: 'row' }}><MoveText move={m} /></View>)}
       <Button kind="quiet" label="New version" onPress={() => setVersion(version + 1)} />
       <UseIt title={`${name} day`} moves={moves} openToday={openToday} />
-      <Button kind="quiet" label="Add to a split" onPress={() => onSplit(newDay(name, [part], levels, version))} />
+      <Button kind="quiet" label="Add to a split" onPress={() => onSplit(newDay(name, [part], levels, version, how))} />
     </Sheet>
   );
 }
@@ -346,7 +346,7 @@ function DaySheet({ day, onClose, onBack, onChange, onRemove, openToday }: {
   day: SplitDay; onClose: () => void; onBack: () => void; onChange: (fn: (d: SplitDay) => SplitDay) => void; onRemove: () => void; openToday: () => void;
 }) {
   const { s } = useStore();
-  const levels = levelsOf(s);
+  const levels = levelsOf(s), how = styleOf(s);
   const [adding, setAdding] = useState(false);
   const setMoves = (fn: (m: Planned[]) => Planned[]) => onChange((d) => ({ ...d, moves: fn(d.moves) }));
   return (
@@ -355,14 +355,14 @@ function DaySheet({ day, onClose, onBack, onChange, onRemove, openToday }: {
       <View style={{ gap: 8 }}>
         <P size={14} color={C.soft} bold>Body parts</P>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {PARTS.map((x) => <Chip key={x.id} role="checkbox" label={x.name} on={day.parts.includes(x.id)} onPress={() => onChange((d) => togglePart(d, x.id, levels))} />)}
+          {PARTS.map((x) => <Chip key={x.id} role="checkbox" label={x.name} on={day.parts.includes(x.id)} onPress={() => onChange((d) => togglePart(d, x.id, levels, how))} />)}
         </View>
       </View>
       {day.moves.map((m, i) => (
         <View key={m.name} style={{ borderTopWidth: 1, borderColor: C.line, paddingTop: 12, gap: 8 }}>
           <View style={{ flexDirection: 'row' }}><MoveText move={m} /></View>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            {!!m.part && <Button small kind="quiet" label="Swap" onPress={() => setMoves((list) => swap(list, i))} />}
+            {!!m.part && <Button small kind="quiet" label="Swap" onPress={() => setMoves((list) => swap(list, i, how))} />}
             <Button small kind="danger" label="Remove" onPress={() => setMoves((list) => list.filter((_, j) => j !== i))} />
           </View>
         </View>
@@ -372,7 +372,7 @@ function DaySheet({ day, onClose, onBack, onChange, onRemove, openToday }: {
         : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             <Button kind="quiet" label="Add my own exercise" onPress={() => setAdding(true)} />
-            {day.parts.length > 0 && <Button kind="quiet" label="New version" onPress={() => onChange((d) => rebuild(d, levels, d.version + 1))} />}
+            {day.parts.length > 0 && <Button kind="quiet" label="New version" onPress={() => onChange((d) => rebuild(d, levels, d.version + 1, how))} />}
           </View>
         )}
       <UseIt title={day.name || 'Workout'} moves={day.moves} openToday={openToday} />

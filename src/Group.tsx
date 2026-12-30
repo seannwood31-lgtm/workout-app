@@ -11,6 +11,7 @@ import { Challenge, Leaderboard, NewChallenge, Wall, type WallActions } from './
 import { crew as startingCrew, freshState, iAm } from './seed';
 import { useStore } from './store';
 import { inviteCode } from './sync';
+import { Problem, useAction } from './useAction';
 import { Button, C, Choice, F, Field, H, num, P, Sheet, Tick } from './ui';
 
 const paceText = { done: 'Done for the week', 'on track': 'On track', 'at risk': 'No days to spare', missed: "Can't make it this week" };
@@ -19,7 +20,7 @@ const COLORS = ['#1746d1', '#d3222a', '#f2b705', '#1d1f24', '#0f7b83', '#8a3fb0'
 export function Group() {
   const { me, group, synced, offline } = useStore();
   if (DEMO) return <DemoGroup />;
-  if (!me) return <Account />;
+  if (!me) return null;
   if (group) return <LiveGroup />;
   return synced ? <NoGroup /> : (
     <Page title="Group"><P color={C.soft}>{offline || 'Loading your group.'}</P></Page>
@@ -35,52 +36,6 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
     </ScrollView>
   );
 }
-const Problem = ({ text }: { text: string }) => (text ? <View accessibilityRole="alert"><P color={C.red} bold>{text}</P></View> : null);
-
-/** Runs one server action at a time and shows what went wrong. */
-function useAction() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const act = async (fn: () => Promise<string | void>) => {
-    if (busy) return false;
-    setBusy(true); setError('');
-    let problem = '';
-    try { problem = (await fn()) || ''; } catch (e) { problem = explain(e); }
-    setBusy(false); setError(problem);
-    return !problem;
-  };
-  return { busy, error, setError, act };
-}
-
-// ---- Signing in -------------------------------------------------------------------------------
-
-function Account() {
-  const { signIn, signUp, invite } = useStore();
-  const [mode, setMode] = useState<'new' | 'old'>('new');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const { busy, error, setError, act } = useAction();
-  const go = () => {
-    if (mode === 'new' && !name.trim()) return setError('Enter the name your group will see.');
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Check your email address.');
-    if (password.length < 6) return setError('Use a password with at least 6 characters.');
-    act(() => (mode === 'new' ? signUp(name, email, password) : signIn(email, password)));
-  };
-  return (
-    <Page title={invite ? "You're invited" : 'Group'}>
-      <P>{invite ? 'Make an S&J Fitness account to join your friend\'s group.' : 'Make an account to start a group or join one. Your log is saved online too, so you keep it if you change phones.'}</P>
-      <Choice options={[['new', 'New account'], ['old', 'Sign in']]} value={mode} onChange={(m) => { setMode(m); setError(''); }} />
-      {mode === 'new' && <Field label="Your name" value={name} onChangeText={setName} maxLength={40} autoComplete="name" />}
-      <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" />
-      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete={mode === 'new' ? 'new-password' : 'current-password'} onSubmitEditing={go} />
-      <Problem text={error} />
-      <Button disabled={busy} label={busy ? 'One moment' : mode === 'new' ? 'Make account' : 'Sign in'} onPress={go} />
-      <P size={14} color={C.soft}>Your group sees your workouts, goals and habits. Your food, prayers, notes, photos, weight and body levels stay private.</P>
-    </Page>
-  );
-}
-
 function NoGroup() {
   const { me, invite, setInvite, sync, signOut } = useStore();
   const [name, setName] = useState('');

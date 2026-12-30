@@ -8,7 +8,7 @@ import { logWeight } from './progress';
 import { Progress } from './ProgressTab';
 import { ownBests } from './seed';
 import { useStore } from './store';
-import { BEATS, levelName, LEVELS, LIFTS, PARTS, partRating, rate, suggestWeight, type Move, type Part } from './strength';
+import { levelName, LEVELS, LIFTS, PARTS, partRating, suggestWeight, type Move, type Part, type PartRating } from './strength';
 import { mix, shades } from './themes';
 import { Button, C, Choice, F, Field, H, num, P, Sheet, WIDTH } from './ui';
 
@@ -70,7 +70,7 @@ export function Body() {
                 </View>
               ))}
             </View>
-            <P size={14} color={C.soft}>Tap a muscle for its best exercises and your level. Gray means no lift logged yet.</P>
+            <P size={14} color={C.soft}>Levels come from the sets you check off in your workouts. Tap a muscle to see which lifts count. Gray means none logged yet.</P>
           </View>
 
           <View style={{ backgroundColor: C.fill, marginTop: 18, padding: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -107,7 +107,7 @@ function PartSheet({ part, onClose, onProfile }: { part: Part; onClose: () => vo
   return (
     <Sheet title={part.name} onClose={onClose}>
       {!s.profile && <Button label="Enter height and weight to see your level" onPress={onProfile} />}
-      {part.lifts.map((id) => <LiftRating key={id} id={id} />)}
+      {s.profile && <PartLevel part={part} />}
       <H size={22}>Best exercises</H>
       {part.moves.slice(0, 3).map((mv) => {
         const w = suggestWeight(s, mv), on = planned.includes(mv.name);
@@ -126,54 +126,104 @@ function PartSheet({ part, onClose, onProfile }: { part: Part; onClose: () => vo
   );
 }
 
-function LiftRating({ id }: { id: string }) {
-  const { s, update } = useStore();
-  const lift = LIFTS[id], r = rate(s, id);
+const say = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`);
+
+/** The part's level and every lift behind it. */
+function PartLevel({ part }: { part: Part }) {
+  const { s } = useStore();
+  const r = partRating(s, part);
   const [typing, setTyping] = useState(false);
+  return (
+    <>
+      <View style={{ backgroundColor: C.fill, borderRadius: 16, padding: 16, gap: 12 }}>
+        <H size={36}>{r ? levelName(r.level) : 'Not rated yet'}</H>
+        {r ? (
+          <>
+            <View style={{ flexDirection: 'row', gap: 3 }}>
+              {LEVELS.map((l, i) => (
+                <View key={l} style={{ flex: 1, gap: 4 }}>
+                  <View style={{ height: 14, borderRadius: 3, backgroundColor: '#d3d8e2', overflow: 'hidden' }}>
+                    <View style={{ height: 14, width: `${Math.round(Math.max(0, Math.min(1, r.score + 1 - i)) * 100)}%`, backgroundColor: C.main }} />
+                  </View>
+                  <Text numberOfLines={1} style={{ fontSize: 13, letterSpacing: -0.3, textAlign: 'center', color: C.soft }}>{SHORT[i]}</Text>
+                </View>
+              ))}
+            </View>
+            <P size={15}>{r.level >= 0 ? `Stronger than about ${r.beats}% of lifters your size. ` : ''}{r.lifts.length > 1 ? `Averaged from ${r.lifts.length} lifts, and the big ones count more.` : 'Based on one lift so far. Log more for a truer level.'}</P>
+          </>
+        ) : <P size={15}>Check off sets in a workout and your level shows up here. You can use any weight and reps. {say(part.lifts.slice(0, 4).map((id) => LIFTS[id].name))} all count.</P>}
+      </View>
+      {r && (
+        <View>
+          <H size={22}>Lifts that count</H>
+          {r.lifts.map((x) => <LiftRow key={x.id} r={x} />)}
+        </View>
+      )}
+      {typing ? <PastSet part={part} onDone={() => setTyping(false)} /> : <Button small kind="quiet" label="Add a past set" onPress={() => setTyping(true)} />}
+    </>
+  );
+}
+
+/** One lift. Tapping it shows what each level takes. */
+function LiftRow({ r }: { r: PartRating['lifts'][number] }) {
+  const [open, setOpen] = useState(false);
+  const { name, reps } = LIFTS[r.id], unit = reps ? 'reps' : 'lb';
+  const set = r.best.weight ? `${r.best.weight} lb × ${r.best.reps}` : `${r.best.reps} reps`;
+  return (
+    <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${name}, ${levelName(r.level)}`} onPress={() => setOpen(!open)}
+      style={{ paddingVertical: 12, gap: 10, borderBottomWidth: 1, borderColor: C.line }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <P bold>{name}</P>
+          <P size={15} color={C.soft}>{r.workouts ? `Best set ${set}, from ${r.workouts === 1 ? '1 workout' : `your best ${r.workouts} workouts`}` : `${set}, typed in`}</P>
+        </View>
+        <P bold size={15}>{levelName(r.level)}</P>
+      </View>
+      {open && (
+        <>
+          <View style={{ flexDirection: 'row', gap: 3 }}>
+            {r.targets.map((t, i) => (
+              <View key={i} style={{ flex: 1, gap: 4 }}>
+                <View style={{ height: 8, borderRadius: 3, backgroundColor: i <= r.level ? C.main : '#d3d8e2' }} />
+                <Text style={{ fontFamily: F.big, fontSize: 19, textAlign: 'center', color: C.ink }}>{Math.ceil(t)}</Text>
+                <Text numberOfLines={1} style={{ fontSize: 13, letterSpacing: -0.3, textAlign: 'center', color: C.soft }}>{SHORT[i]}</Text>
+              </View>
+            ))}
+          </View>
+          <P size={15}>{reps ? `Your sets are worth about ${r.max} reps at body weight.` : `Your sets point to about ${r.max} lb for one rep.`}{r.next ? ` ${Math.max(1, Math.ceil(r.next - r.max))} ${unit} more for ${LEVELS[r.level + 1]}.` : ''}</P>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+/** For people who lifted before they had the app. */
+function PastSet({ part, onDone }: { part: Part; onDone: () => void }) {
+  const { update } = useStore();
+  const choices = part.lifts.filter((x) => !LIFTS[x].reps);
+  const [id, setId] = useState(choices[0]);
   const [weight, setWeight] = useState('');
-  const [reps, setReps] = useState('1');
+  const [reps, setReps] = useState('');
   const [error, setError] = useState('');
   const save = () => {
     const w = num(weight), n = num(reps);
     if (!w) return setError('Enter the weight you lifted.');
-    if (!n || n % 1) return setError('Reps must be a whole number.');
+    if (!n || n % 1) return setError('Enter how many reps, as a whole number.');
     update((o) => ({ ...o, bests: { ...o.bests, [id]: { weight: w, reps: n } } }));
-    setTyping(false); setError('');
+    onDone();
   };
   return (
     <View style={{ backgroundColor: C.fill, borderRadius: 16, padding: 16, gap: 12 }}>
-      <View>
-        <P size={15} color={C.soft}>{lift.name}</P>
-        <H size={36}>{r ? levelName(r.level) : 'Not rated yet'}</H>
-        {r && (
-          <P size={15}>
-            {r.level >= 0 ? `Stronger than about ${BEATS[r.level]}% of lifters your size. ` : ''}
-            Best set {r.best.weight} lb × {r.best.reps}{r.best.reps > 1 ? `, about a ${r.max} lb max` : ''}.
-            {r.next ? ` ${r.next - r.max} lb more for ${LEVELS[r.level + 1]}.` : ''}
-          </P>
-        )}
+      <P size={15}>Add a hard set you did before using the app. Your logged workouts replace it after three workouts of that lift. For dumbbells, enter the weight of one.</P>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {choices.map((x) => <Button key={x} small kind={x === id ? 'main' : 'light'} label={LIFTS[x].name} onPress={() => setId(x)} />)}
       </View>
-      {r && (
-        <View style={{ flexDirection: 'row', gap: 3 }}>
-          {r.targets.map((t, i) => (
-            <View key={i} style={{ flex: 1, gap: 4 }}>
-              <View style={{ height: 14, borderRadius: 3, backgroundColor: i <= r.level ? C.main : '#d3d8e2' }} />
-              <Text style={{ fontFamily: F.big, fontSize: 19, textAlign: 'center', color: C.ink }}>{t}</Text>
-              <Text numberOfLines={1} style={{ fontSize: 13, letterSpacing: -0.3, textAlign: 'center', color: C.soft }}>{SHORT[i]}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-      {typing ? (
-        <>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Light><Field label="Weight (lb)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" placeholder="225" /></Light>
-            <Light><Field label="Reps" value={reps} onChangeText={setReps} keyboardType="number-pad" /></Light>
-          </View>
-          {!!error && <P color={C.red} bold>{error}</P>}
-          <Button label="Save my best" onPress={save} />
-        </>
-      ) : <Button small label={s.bests[id] ? 'Change my best' : 'Enter my best'} onPress={() => setTyping(true)} />}
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Light><Field label="Weight (lb)" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" placeholder="185" /></Light>
+        <Light><Field label="Reps" value={reps} onChangeText={setReps} keyboardType="number-pad" placeholder="5" /></Light>
+      </View>
+      {!!error && <P color={C.red} bold>{error}</P>}
+      <Button label="Save set" onPress={save} />
     </View>
   );
 }

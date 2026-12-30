@@ -11,7 +11,7 @@ export function Library() {
   const [find, setFind] = useState('');
   const [open, setOpen] = useState<{ move: Move; part: string } | null>(null);
   const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const parts = PARTS.map((p) => ({ ...p, moves: p.moves.filter((m) => words.every((w) => `${m.name} ${p.name}`.toLowerCase().includes(w))) })).filter((p) => p.moves.length);
+  const parts = PARTS.map((p) => ({ ...p, moves: [...p.moves, ...p.home.filter((x) => !p.moves.some((y) => y.name === x.name))].filter((m) => words.every((w) => `${m.name} ${p.name}`.toLowerCase().includes(w))) })).filter((p) => p.moves.length);
   const has = !!open && !!s.days[today]?.exercises.some((e) => e.name === open.move.name);
   const w = open ? suggestWeight(s, open.move) : 0;
   return (

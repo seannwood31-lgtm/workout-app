@@ -33,7 +33,11 @@ type Ctx = {
   setInvite: (code: string | null) => void;
   /** Sends what changed here, then reads what changed elsewhere. Resolves to the problem, or ''. */
   sync: () => Promise<string>;
-  signUp: (name: string, email: string, password: string) => Promise<string>;
+  signUp: (email: string, password: string) => Promise<string>;
+  /** Changes the name the group sees. */
+  rename: (name: string) => Promise<string>;
+  /** Joins the group whose invite was opened, if there was one. Resolves to the problem, or ''. */
+  joinInvited: () => Promise<string>;
   signIn: (email: string, password: string) => Promise<string>;
   signOut: () => Promise<string>;
   deleteAccount: () => Promise<string>;
@@ -43,7 +47,7 @@ export const useStore = () => useContext(StoreContext)!;
 
 /** Fills in what a save from an older version of the app doesn't have. */
 const upgrade = (old: State, today: string): State => {
-  const s = { ...old, splits: old.splits ?? [], food: old.food ?? {}, foodGoals: old.foodGoals ?? null, prayers: old.prayers ?? {},
+  const s = { ...old, splits: old.splits ?? [], food: old.food ?? {}, foodGoals: old.foodGoals ?? null, prayers: old.prayers ?? {}, journal: old.journal ?? {},
     weights: old.weights ?? {}, measures: old.measures ?? {},
     // The daily discipline list arrived with prayers.
     goals: old.prayers ? old.goals : [...old.goals, ...missingHabits(old.goals, today).map((h) => ({ ...h, id: uid(), from: today }))],
@@ -94,6 +98,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const made = await db!.from('people').upsert({ id, name });
       if (made.error) throw made.error;
       mine = { ...mine, name };
+      // A brand-new account goes through setup. Older accounts have no answers and are never sent there.
+      put({ ...now.current, about: now.current.about ?? {} });
     }
     keep({ user: id, name: mine.name!, unsent: saved.current.user === id ? saved.current.unsent : firstUpload(now.current, mine) });
     put(merge(now.current, mine, saved.current.unsent));
@@ -174,13 +180,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     keep({ user: null, name: '', unsent: [] });
     put(freshState(today)); setMe(null); setGroup(null); setSynced(false); setOffline('');
   };
+  const joinInvited: Ctx['joinInvited'] = async () => {
+    if (!invite) return '';
+    try { await rpc('join_group', { invite }); } catch (e) { return explain(e); }
+    setInvite(null);
+    return sync();
+  };
+  /** Someone signing in from an invite goes straight in. If that fails, the Group tab still has the invite and says why. */
+  const enter = async () => {
+    const problem = await sync();
+    if (!problem) await joinInvited();
+    return problem;
+  };
+  const rename: Ctx['rename'] = async (name) => {
+    const { error } = await db!.from('people').update({ name }).eq('id', me!.id);
+    if (error) return explain(error);
+    keep({ ...saved.current, name }); setMe({ ...me!, name });
+    return '';
+  };
   const signIn: Ctx['signIn'] = async (email, password) => {
     const { error } = await db!.auth.signInWithPassword({ email: email.trim(), password });
     if (error) return explain(error);
-    return sync();
+    return enter();
   };
-  const signUp: Ctx['signUp'] = async (name, email, password) => {
-    const { data, error } = await db!.auth.signUp({ email: email.trim(), password, options: { data: { name: name.trim() } } });
+  const signUp: Ctx['signUp'] = async (email, password) => {
+    const { data, error } = await db!.auth.signUp({ email: email.trim(), password });
     if (error) return explain(error);
     if (!data.session) return 'Open the email we sent you and confirm your address, then sign in.';
     return sync();
@@ -200,7 +224,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return '';
   };
   return (
-    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, invite, setInvite, sync, signUp, signIn, signOut, deleteAccount }}>
+    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, invite, setInvite, sync, rename, joinInvited, signUp, signIn, signOut, deleteAccount }}>
       {children}
     </StoreContext.Provider>
   );

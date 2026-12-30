@@ -77,8 +77,26 @@ const LINES = [
   'One more honest effort.', "Keep the promise you made to yourself.", 'Slow progress is still progress.', 'Finish what you start today.',
   'Be a little better than yesterday.', 'Strong habits carry you through weak days.',
 ];
+/** For what the person said holds them back. */
+const FOR: Record<string, string[]> = {
+  motivation: ['Show up first. Motivation can catch up later.', 'You only need enough drive for the first set.', 'Start before you feel ready.', 'Remember why you started.', 'Do the first five minutes. Then decide.'],
+  time: ['A short workout beats a skipped one.', 'Twenty focused minutes is plenty today.', 'Put it on the calendar like it matters.', 'Do the first exercise. The rest follows.', 'You have time for one good thing.'],
+  consistency: ['Never miss twice.', 'Small things done daily add up.', 'Consistency beats intensity.', 'Just keep the streak alive today.', 'Boring and steady wins.'],
+  accountability: ['Your group is counting on you today.', 'Tell someone your plan for today.', 'Check on a friend, then check off your list.', "Keep the promise you made to yourself.", 'Show up for the people showing up with you.'],
+};
 /** Counts days, so everyone sees the same verse on the same date. */
 const dayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
-export const verseFor = (date: string) => VERSES[dayNumber(date) % VERSES.length];
-export const lineFor = (date: string) => LINES[dayNumber(date) % LINES.length];
+const THEME: Record<string, RegExp> = {
+  faith: /faith|believ|trust|hope/i, prayer: /pray|\bask/i, discipline: /disciplin|train|\brun|diligen|endur|persever|work/i, gratitude: /thank|grate|joy|rejoic|prais|bless/i,
+};
+/** The verse for a day. People who said what they want to strengthen get verses about that. */
+export const verseFor = (date: string, focus: string[] = []) => {
+  const about = focus.length && focus.length < 4 ? VERSES.filter((v) => focus.some((f) => THEME[f]?.test(`${v.text} ${v.thought}`))) : [];
+  const list = about.length >= 7 ? about : VERSES;
+  return list[dayNumber(date) % list.length];
+};
+export const lineFor = (date: string, blocker?: string) => {
+  const list = FOR[blocker ?? ''] ?? LINES;
+  return list[dayNumber(date) % list.length];
+};
 export const greeting = (hour: number) => (hour < 4 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');

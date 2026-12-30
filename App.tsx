@@ -8,14 +8,18 @@ import { Body } from './src/Body';
 import { Calendar } from './src/Calendar';
 import { Group } from './src/Group';
 import { Lifts } from './src/Lifts';
+import { Setup } from './src/Setup';
+import { inSetup } from './src/onboarding';
 import { StoreProvider, useStore } from './src/store';
 import { Today } from './src/Today';
 import { C, Icon, WIDTH } from './src/ui';
+import { DEMO } from './src/config';
+import { Welcome } from './src/Welcome';
 
 const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group'], ['lifts', 'Lifts']] as const;
 
 function Main() {
-  const { today } = useStore();
+  const { s, today, me } = useStore();
   const pad = useSafeAreaInsets();
   const [tab, setTab] = useState<(typeof tabs)[number][0]>('today');
   // null follows today, so the screen moves on at midnight.
@@ -23,6 +27,9 @@ function Main() {
   // The day the calendar opens on, after planning a month.
   const [look, setLook] = useState<string | undefined>();
   const setDate = (d: string) => setPicked(d === today ? null : d);
+  if (!me && !DEMO)
+    return <><StatusBar style="light" /><Welcome onStart={(invited) => { setPicked(null); setLook(undefined); setTab(invited ? 'group' : 'today'); }} /></>;
+  if (inSetup(s)) return <><StatusBar style={s.about?.at === 'finish' ? 'light' : 'dark'} /><Setup onDone={setTab} /></>;
   return (
     <View style={{ flex: 1, alignItems: 'center', backgroundColor: C.headTrack }}>
       <StatusBar style={tab === 'calendar' || tab === 'body' || tab === 'lifts' ? 'dark' : 'light'} />

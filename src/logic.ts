@@ -2,6 +2,7 @@
 import type { Food, FoodGoals } from './food.ts';
 import type { Split } from './plan.ts';
 import type { Measures } from './progress.ts';
+import type { About } from './onboarding.ts';
 import type { Best, Profile } from './strength.ts';
 
 export type Kind = 'strength' | 'cardio';
@@ -19,7 +20,7 @@ export type Day = {
   /** Progress on number goals, by goal id. */
   progress: Record<string, number>;
 };
-export type Habit = 'scripture' | 'prayer' | 'food';
+export type Habit = 'scripture' | 'prayer' | 'food' | 'journal';
 export type Goal = {
   id: string;
   name: string;
@@ -28,7 +29,7 @@ export type Goal = {
   step: number;
   /** The built-in goal that is met by finishing the day's workout. */
   workout?: boolean;
-  /** Habits the app helps with: the verse, the prayer, and food logging, which ticks itself. */
+  /** Habits the app helps with: the verse, the prayer, the journal, and food logging, which ticks itself. */
   kind?: Habit;
   /** First and last day it counts, so changing goals never rewrites past days. */
   from: string;
@@ -77,6 +78,10 @@ export type State = {
   /** What you ate, by date. Private to you. */
   food: Record<string, Food[]>;
   foodGoals: FoodGoals | null;
+  /** Setup answers. Missing for accounts made before there was a setup. Private to you. */
+  about?: About;
+  /** Journal entries, by date. Private to you. */
+  journal: Record<string, string>;
   /** Prayers and thoughts, by date. Private to you. */
   prayers: Record<string, string>;
   /** Weigh-ins in lb and measurements in inches, by date. Private to you. */
@@ -155,10 +160,12 @@ export const HABITS: Omit<Goal, 'id' | 'from'>[] = [
   { name: 'Daily prayer', target: 1, unit: '', step: 1, kind: 'prayer' },
   { name: 'Log nutrition', target: 1, unit: '', step: 1, kind: 'food' },
 ];
+export const JOURNAL: Omit<Goal, 'id' | 'from'> = { name: 'Journal', target: 1, unit: '', step: 1, kind: 'journal' };
+export const sameHabit = (h: Omit<Goal, 'id' | 'from'>, g: Goal) => (h.kind ? g.kind === h.kind : h.workout ? !!g.workout : /water/i.test(g.name));
 /** The ones not on someone's list right now. */
 export const missingHabits = (goals: Goal[], today: string) => {
   const on = goals.filter((g) => !g.until || g.until >= today);
-  return HABITS.filter((h) => !on.some((g) => (h.kind ? g.kind === h.kind : h.workout ? g.workout : /water/i.test(g.name))));
+  return HABITS.filter((h) => !on.some((g) => sameHabit(h, g)));
 };
 
 /** Days in a row with every goal met. Today only adds to it; it can't break it until it is over. */

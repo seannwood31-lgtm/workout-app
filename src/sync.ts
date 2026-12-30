@@ -3,12 +3,13 @@ import { emptyDay, type Day, type Exercise, type Goal, type State } from './logi
 import type { Food, FoodGoals } from './food.ts';
 import type { Split } from './plan.ts';
 import type { Measures } from './progress.ts';
+import type { About } from './onboarding.ts';
 import type { Best, Profile } from './strength.ts';
 
 /** Only you can read these; the group never sees them. */
 export type PrivateData = {
   profile: Profile | null; bests: Record<string, Best>; notes: Record<string, string>;
-  splits: Split[]; prayers: Record<string, string>;
+  splits: Split[]; prayers: Record<string, string>; journal: Record<string, string>; about?: About;
   weights: Record<string, number>; measures: Record<string, Measures>; food: Record<string, Food[]>; foodGoals: FoodGoals | null;
 };
 /** Your side of the server. goals is null before the account has saved anything. */
@@ -19,7 +20,7 @@ export const changes = (a: State, b: State): string[] => {
   const out: string[] = [];
   if (a.goals !== b.goals) out.push('goals');
   let priv = a.profile !== b.profile || a.bests !== b.bests || a.splits !== b.splits
-    || a.prayers !== b.prayers || a.weights !== b.weights || a.measures !== b.measures || a.food !== b.food || a.foodGoals !== b.foodGoals;
+    || a.prayers !== b.prayers || a.journal !== b.journal || a.about !== b.about || a.weights !== b.weights || a.measures !== b.measures || a.food !== b.food || a.foodGoals !== b.foodGoals;
   if (a.days !== b.days)
     for (const d of new Set([...Object.keys(a.days), ...Object.keys(b.days)]))
       if (a.days[d] !== b.days[d]) {
@@ -36,7 +37,7 @@ export const sharedDay = (d: Day): Omit<Day, 'note'> => {
   return rest;
 };
 export const privateData = (s: State): PrivateData => ({
-  profile: s.profile, bests: s.bests, splits: s.splits, food: s.food, foodGoals: s.foodGoals, prayers: s.prayers, weights: s.weights, measures: s.measures,
+  profile: s.profile, bests: s.bests, splits: s.splits, food: s.food, foodGoals: s.foodGoals, prayers: s.prayers, weights: s.weights, measures: s.measures, journal: s.journal, ...(s.about ? { about: s.about } : {}),
   notes: Object.fromEntries(Object.entries(s.days).filter(([, d]) => d.note).map(([k, d]) => [k, d.note])),
 });
 
@@ -58,6 +59,8 @@ export const merge = (s: State, r: Remote, unsent: Iterable<string>): State => {
     food: mine.has('private') || !r.priv ? s.food : r.priv.food,
     foodGoals: mine.has('private') || !r.priv ? s.foodGoals : r.priv.foodGoals,
     prayers: mine.has('private') || !r.priv ? s.prayers : r.priv.prayers,
+    journal: mine.has('private') || !r.priv ? s.journal : r.priv.journal,
+    about: mine.has('private') || !r.priv ? s.about : r.priv.about,
     weights: mine.has('private') || !r.priv ? s.weights : r.priv.weights,
     measures: mine.has('private') || !r.priv ? s.measures : r.priv.measures,
   };
@@ -95,7 +98,7 @@ export const readGoals = (x: unknown): Goal[] =>
     return {
       id: str(g.id) || String(i), name: str(g.name) || 'Goal', target: numb(g.target) || 1, unit: str(g.unit, 20), step: numb(g.step) || 1,
       from: str(g.from, 10), ...(g.until ? { until: str(g.until, 10) } : {}), ...(g.workout === true ? { workout: true } : {}),
-      ...(g.kind === 'scripture' || g.kind === 'prayer' || g.kind === 'food' ? { kind: g.kind } : {}),
+      ...(g.kind === 'scripture' || g.kind === 'prayer' || g.kind === 'food' || g.kind === 'journal' ? { kind: g.kind } : {}),
     };
   });
 /** Accepts a whole invite link or just its code. */
