@@ -1,0 +1,91 @@
+import { useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { dateOf, goalScore, goalsOn, monthGrid, progressOf, streak, summary } from './logic';
+import { useStore } from './store';
+import { Button, C, F, H, P, Plate, Tick } from './ui';
+
+export function Calendar({ openDay }: { openDay: (d: string) => void }) {
+  const { s, today } = useStore();
+  const pad = useSafeAreaInsets();
+  const [picked, setPicked] = useState(today);
+  const [ym, setYm] = useState(() => [dateOf(today).getFullYear(), dateOf(today).getMonth()]);
+  const first = new Date(ym[0], ym[1], 1, 12);
+  const grid = monthGrid(first.getFullYear(), first.getMonth());
+  const days = grid.flat().filter((d): d is string => !!d && d <= today);
+  const hit = days.filter((d) => goalScore(s, d).all).length;
+  const worked = days.filter((d) => s.days[d]?.finished).length;
+  const run = streak(s, today);
+  const move = (n: number) => { const d = new Date(ym[0], ym[1] + n, 1, 12); setYm([d.getFullYear(), d.getMonth()]); };
+
+  const day = s.days[picked];
+  const goals = goalsOn(s, picked);
+  return (
+    <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+      <View style={{ paddingTop: pad.top + 16, paddingHorizontal: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 8 }}>
+          <View style={{ flex: 1 }}><H size={38}>{first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</H></View>
+          <Nav label="Previous month" sign="‹" onPress={() => move(-1)} />
+          <Nav label="Next month" sign="›" onPress={() => move(1)} />
+        </View>
+        <View style={{ flexDirection: 'row', marginTop: 14 }}>
+          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <Text key={i} style={{ flex: 1, textAlign: 'center', fontSize: 14, color: C.soft }}>{d}</Text>)}
+        </View>
+        {grid.map((week, w) => (
+          <View key={w} style={{ flexDirection: 'row' }}>
+            {week.map((d, i) => {
+              if (!d) return <View key={i} style={{ flex: 1 }} />;
+              const g = goalScore(s, d), future = d > today, title = s.days[d]?.title;
+              return (
+                <Pressable key={d} accessibilityRole="button" aria-selected={d === picked}
+                  accessibilityLabel={`${dateOf(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}, ${future ? (title ? `planned: ${title}` : 'nothing planned') : `${g.met} of ${g.total} goals met`}`}
+                  onPress={() => setPicked(d)}
+                  style={{ flex: 1, alignItems: 'center', paddingVertical: 5, borderRadius: 14, backgroundColor: d === picked ? C.fill : 'transparent' }}>
+                  <Plate size={42} part={future || !g.total ? 0 : g.met / g.total} label={String(dateOf(d).getDate())}
+                    track={future || !g.total ? 'transparent' : C.line} ring={d === today} ink={future ? C.soft : C.ink} />
+                  <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 3, backgroundColor: s.days[d]?.finished ? C.ink : future && title ? '#a4abba' : 'transparent' }} />
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+        <P size={14} color={C.soft}>A solid plate means every goal was met. A dot means you worked out.</P>
+      </View>
+
+      <View style={{ flexDirection: 'row', backgroundColor: C.yellow, marginTop: 18, paddingVertical: 16, paddingHorizontal: 20 }}>
+        {[[hit, 'days all goals met'], [worked, 'workouts this month'], [run, 'day streak now']].map(([n, t]) => (
+          <View key={t} style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={{ fontFamily: F.big, fontSize: 40, lineHeight: 44, color: C.ink }}>{n}</Text><P size={14}>{t}</P>
+          </View>
+        ))}
+      </View>
+
+      <View style={{ padding: 20, gap: 12 }}>
+        <H>{dateOf(picked).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</H>
+        <P bold>{day?.rest ? 'Rest day' : day?.exercises.length ? `${day.title || 'Workout'}, ${day.finished ? 'finished' : picked >= today ? 'planned' : 'not finished'}` : picked > today ? 'Nothing planned' : 'No workout logged'}</P>
+        {day?.exercises.map((e) => (
+          <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+            <P>{e.name}</P><P color={C.soft}>{summary(e)}</P>
+          </View>
+        ))}
+        {picked <= today && goals.map((g) => {
+          const v = progressOf(day, g), met = v >= g.target;
+          return (
+            <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: met ? C.blue : C.line, alignItems: 'center', justifyContent: 'center' }}>{met && <Tick size={14} />}</View>
+              <View style={{ flex: 1 }}><P>{g.name}</P></View>
+              <P size={15} color={C.soft}>{g.workout ? (met ? 'Met' : 'Not met') : `${v.toLocaleString('en-US')} of ${g.target.toLocaleString('en-US')}`}</P>
+            </View>
+          );
+        })}
+        {!!day?.note && <P color={C.soft}>{day.note}</P>}
+        <Button kind="quiet" label={picked > today ? 'Plan this day' : 'Open this day'} onPress={() => openDay(picked)} />
+      </View>
+    </ScrollView>
+  );
+}
+const Nav = ({ label, sign, onPress }: { label: string; sign: string; onPress: () => void }) => (
+  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.fill, alignItems: 'center', justifyContent: 'center' }}>
+    <Text style={{ fontSize: 26, lineHeight: 30, color: C.ink }}>{sign}</Text>
+  </Pressable>
+);

@@ -8,11 +8,10 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 2. If the CLI can't find docs for this SDK, use the major version of `expo` in `package.json` to fetch `https://docs.expo.dev/versions/v<major>.0.0/`.
 3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
 
-## Navigation & Routing
+## Navigation
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+- Four tabs held in state in `App.tsx`, one file per tab in `src/`. There is no router on purpose: the web preview runs inside a page whose address the app can't control. Move to Expo Router if the app needs deep links.
+- Rules live in `src/logic.ts` and `src/strength.ts` with no React in them, and are covered by `npm test`.
 
 ## Expo Services
 

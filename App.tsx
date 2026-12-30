@@ -1,20 +1,52 @@
+import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Body } from './src/Body';
+import { Calendar } from './src/Calendar';
+import { Group } from './src/Group';
+import { StoreProvider, useStore } from './src/store';
+import { Today } from './src/Today';
+import { C, Icon, WIDTH } from './src/ui';
 
-export default function App() {
+const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group']] as const;
+
+function Main() {
+  const { today } = useStore();
+  const pad = useSafeAreaInsets();
+  const [tab, setTab] = useState<(typeof tabs)[number][0]>('today');
+  // null follows today, so the screen moves on at midnight.
+  const [picked, setPicked] = useState<string | null>(null);
+  const setDate = (d: string) => setPicked(d === today ? null : d);
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
+    <View style={{ flex: 1, alignItems: 'center', backgroundColor: C.deep }}>
+      <StatusBar style={tab === 'calendar' || tab === 'body' ? 'dark' : 'light'} />
+      <View style={{ flex: 1, width: '100%', maxWidth: WIDTH, backgroundColor: C.bg }}>
+        <View style={{ flex: 1 }}>
+          {tab === 'today' && <Today key={picked ?? today} date={picked ?? today} setDate={setDate} />}
+          {tab === 'body' && <Body />}
+          {tab === 'calendar' && <Calendar openDay={(d) => { setDate(d); setTab('today'); }} />}
+          {tab === 'group' && <Group />}
+        </View>
+        <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: C.line, paddingBottom: pad.bottom, backgroundColor: C.bg }}>
+          {tabs.map(([id, label]) => (
+            <Pressable key={id} accessibilityRole="tab" aria-selected={tab === id}
+              onPress={() => { if (id === 'today') setPicked(null); setTab(id); }}
+              style={{ flex: 1, alignItems: 'center', paddingVertical: 9, gap: 2 }}>
+              <Icon name={id} color={tab === id ? C.blue : C.soft} />
+              <Text style={{ fontSize: 13, fontWeight: '600', color: tab === id ? C.blue : C.soft }}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+export default function App() {
+  const [ready, error] = useFonts({ BarlowCondensed_700Bold });
+  if (!ready && !error) return null;
+  return <SafeAreaProvider><StoreProvider><Main /></StoreProvider></SafeAreaProvider>;
+}

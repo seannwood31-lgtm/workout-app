@@ -1,0 +1,263 @@
+import { useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  addDays, copyExercises, dateOf, emptyDay, endGoal, goalScore, goalsOn, pastWorkouts, progressOf, streak,
+  summary, tickSet, uid, weekOf, type Exercise, type Kind,
+} from './logic';
+import { useStore } from './store';
+import { Button, C, Choice, F, Field, H, num, P, Plate, Sheet, Tick } from './ui';
+
+const long = (k: string) => dateOf(k).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+export function Today({ date, setDate }: { date: string; setDate: (d: string) => void }) {
+  const { s, today, updateDay } = useStore();
+  const pad = useSafeAreaInsets();
+  const [editing, setEditing] = useState<Exercise | 'new' | null>(null);
+  const [sheet, setSheet] = useState<'goals' | 'repeat' | null>(null);
+  const day = s.days[date] ?? emptyDay();
+  const goals = goalsOn(s, date);
+  const score = goalScore(s, date);
+  const run = streak(s, today);
+  const future = date > today;
+  const past = pastWorkouts(s, date);
+  const openSets = day.exercises.flatMap((e) => e.sets).filter((x) => !x.done).length;
+  const name = date === today ? 'Today' : date === addDays(today, 1) ? 'Tomorrow' : date === addDays(today, -1) ? 'Yesterday' : long(date);
+
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
+      <View style={{ backgroundColor: C.blue, paddingTop: pad.top + 16, paddingBottom: 20 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <H color={C.white} size={42}>{name}</H>
+            <P color={C.pale}>
+              {future ? 'Plan ahead' : score.total === 0 ? 'No goals set for this day' : `${score.met} of ${score.total} goals met`}
+              {run > 1 ? `. ${run}-day streak` : ''}
+            </P>
+          </View>
+          <Plate size={104} part={score.total ? score.met / score.total : 0} label={`${score.met}/${score.total}`}
+            ink={C.white} track={C.deep} color={C.yellow} fullInk={C.ink} />
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 18, paddingHorizontal: 8 }}>
+          <Week label="Previous week" sign="‹" onPress={() => setDate(addDays(date, -7))} />
+          {weekOf(date).map((d) => {
+            const on = d === date, g = goalScore(s, d);
+            return (
+              <Pressable key={d} accessibilityRole="button" accessibilityLabel={long(d)} aria-selected={on} onPress={() => setDate(d)}
+                style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 12, backgroundColor: on ? C.white : 'transparent' }}>
+                <Text style={{ fontSize: 13, color: on ? C.ink : C.pale }}>{dateOf(d).toLocaleDateString('en-US', { weekday: 'narrow' })}</Text>
+                <Text style={{ fontFamily: F.big, fontSize: 22, color: on ? C.ink : C.white }}>{dateOf(d).getDate()}</Text>
+                <View style={{ width: 7, height: 7, borderRadius: 4, marginTop: 2, backgroundColor: g.all ? C.yellow : 'transparent', borderWidth: g.all && on ? 1 : 0, borderColor: C.ink }} />
+              </Pressable>
+            );
+          })}
+          <Week label="Next week" sign="›" onPress={() => setDate(addDays(date, 7))} />
+        </View>
+      </View>
+
+      <View style={{ padding: 20, gap: 14 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1 }}><H>{day.rest ? 'Rest day' : day.title || 'Workout'}</H></View>
+          {!day.exercises.length && (
+            <Button small kind="quiet" label={day.rest ? 'Plan a workout' : 'Make it a rest day'}
+              onPress={() => updateDay(date, (d) => ({ ...d, rest: !d.rest, finished: false }))} />
+          )}
+        </View>
+        {day.rest ? <P color={C.soft}>No workout needed. Your other goals still count.</P> : (
+          <>
+            {!day.exercises.length && <P color={C.soft}>{future ? 'Nothing planned yet.' : 'Nothing logged yet.'} Add an exercise, or repeat a past workout.</P>}
+            {day.exercises.map((e) => (
+              <View key={e.id} style={{ borderTopWidth: 1, borderColor: C.line, paddingTop: 12, gap: 10 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${e.name}`} onPress={() => setEditing(e)}
+                  style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44 }}>
+                  <View style={{ flex: 1 }}><P size={18} bold>{e.name}</P><P size={15} color={C.soft}>{summary(e)}</P></View>
+                  <P size={15} color={C.blue} bold>Edit</P>
+                </Pressable>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {e.sets.map((x, i) => (
+                    <Pressable key={i} disabled={future} accessibilityRole="checkbox" aria-checked={x.done} aria-disabled={future}
+                      accessibilityLabel={`${e.name} set ${i + 1}`} onPress={() => updateDay(date, (d) => tickSet(d, e.id, i))}
+                      style={{ minWidth: 68, height: 50, borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: x.done ? C.blue : C.fill }}>
+                      {x.done && <Tick />}
+                      <Text style={{ fontFamily: F.big, fontSize: 21, color: x.done ? C.white : C.ink }}>
+                        {e.kind === 'cardio' ? `${x.a} min` : x.b ? `${x.a} × ${x.b}` : `${x.a}`}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ))}
+            <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+              <Button kind="quiet" label="Add exercise" onPress={() => setEditing('new')} />
+              {!day.exercises.length && past.length > 0 && <Button kind="quiet" label="Repeat a workout" onPress={() => setSheet('repeat')} />}
+            </View>
+            {day.exercises.length > 0 && (
+              <Field label="Workout name" value={day.title} placeholder="Push day" onChangeText={(title) => updateDay(date, (d) => ({ ...d, title }))} />
+            )}
+            {day.exercises.length > 0 && !future && (
+              <Button kind={day.finished ? 'yellow' : 'main'}
+                label={day.finished ? 'Workout finished. Tap to reopen' : openSets ? `Finish workout with ${openSets} ${openSets === 1 ? 'set' : 'sets'} left` : 'Finish workout'}
+                onPress={() => updateDay(date, (d) => ({ ...d, finished: !d.finished }))} />
+            )}
+          </>
+        )}
+      </View>
+
+      <View style={{ backgroundColor: C.fill, padding: 20, gap: 14 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ flex: 1 }}><H>Daily goals</H></View>
+          <Button small kind="main" label="Change goals" onPress={() => setSheet('goals')} />
+        </View>
+        {goals.map((g) => {
+          const v = progressOf(day, g), met = v >= g.target;
+          const move = (n: number) => updateDay(date, (d) => ({ ...d, progress: { ...d.progress, [g.id]: Math.max(0, (d.progress[g.id] ?? 0) + n) } }));
+          return (
+            <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 }}>
+              <Plate size={40} part={v / g.target} track="#d3d8e2" />
+              <View style={{ flex: 1 }}>
+                <P bold>{g.name}</P>
+                <P size={15} color={C.soft}>{g.workout ? (met ? 'Done' : 'Finish the workout above') : `${v.toLocaleString('en-US')} of ${g.target.toLocaleString('en-US')} ${g.unit}`}</P>
+              </View>
+              {!g.workout && !future && (
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Step label={`Less: ${g.name}`} sign="−" onPress={() => move(-g.step)} />
+                  <Step label={`More: ${g.name}`} sign="+" onPress={() => move(g.step)} />
+                </View>
+              )}
+            </View>
+          );
+        })}
+        {!goals.length && <P color={C.soft}>No goals for this day. Add one with Change goals.</P>}
+      </View>
+
+      <View style={{ padding: 20 }}>
+        <Field multiline label="Notes" value={day.note} placeholder="How did it go?" onChangeText={(note) => updateDay(date, (d) => ({ ...d, note }))} />
+      </View>
+
+      {editing && (
+        <ExerciseSheet exercise={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
+          onSave={(e) => {
+            updateDay(date, (d) => {
+              const has = d.exercises.some((x) => x.id === e.id);
+              return { ...d, rest: false, finished: has && d.finished && e.sets.every((x) => x.done), exercises: has ? d.exercises.map((x) => (x.id === e.id ? e : x)) : [...d.exercises, e] };
+            });
+            setEditing(null);
+          }}
+          onRemove={(id) => {
+            updateDay(date, (d) => {
+              const exercises = d.exercises.filter((x) => x.id !== id);
+              return { ...d, exercises, finished: d.finished && exercises.length > 0 };
+            });
+            setEditing(null);
+          }} />
+      )}
+      {sheet === 'goals' && <Goals onClose={() => setSheet(null)} />}
+      {sheet === 'repeat' && (
+        <Sheet title="Repeat a workout" onClose={() => setSheet(null)}>
+          {past.slice(0, 8).map((w) => (
+            <Pressable key={w.date} accessibilityRole="button" style={{ paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}
+              onPress={() => {
+                updateDay(date, (d) => ({ ...d, rest: false, title: w.day.title, exercises: copyExercises(w.day.exercises) }));
+                setSheet(null);
+              }}>
+              <P size={18} bold>{w.day.title}</P>
+              <P size={15} color={C.soft}>{w.day.exercises.map((e) => e.name).join(', ')}. Last done {long(w.date)}.</P>
+            </Pressable>
+          ))}
+        </Sheet>
+      )}
+    </ScrollView>
+  );
+}
+
+const Week = ({ label, sign, onPress }: { label: string; sign: string; onPress: () => void }) => (
+  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 30, height: 60, alignItems: 'center', justifyContent: 'center' }}>
+    <Text style={{ color: C.white, fontSize: 28 }}>{sign}</Text>
+  </Pressable>
+);
+const Step = ({ label, sign, onPress }: { label: string; sign: string; onPress: () => void }) => (
+  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+    style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 23, backgroundColor: C.white, opacity: pressed ? 0.6 : 1, alignItems: 'center', justifyContent: 'center' })}>
+    <Text style={{ fontSize: 24, lineHeight: 28, color: C.ink }}>{sign}</Text>
+  </Pressable>
+);
+
+function ExerciseSheet({ exercise, onClose, onSave, onRemove }: {
+  exercise: Exercise | null; onClose: () => void; onSave: (e: Exercise) => void; onRemove: (id: string) => void;
+}) {
+  const first = exercise?.sets[0];
+  const [name, setName] = useState(exercise?.name ?? '');
+  const [kind, setKind] = useState<Kind>(exercise?.kind ?? 'strength');
+  const [count, setCount] = useState(String(exercise?.sets.length ?? 3));
+  const [a, setA] = useState(String(first?.a ?? ''));
+  const [b, setB] = useState(first?.b ? String(first.b) : '');
+  const [error, setError] = useState('');
+  const save = () => {
+    const n = kind === 'cardio' ? 1 : num(count), av = num(a), bv = b.trim() ? num(b) : 0;
+    if (!name.trim()) return setError('Give the exercise a name.');
+    if (!n || n > 20 || n % 1) return setError('Sets must be a whole number from 1 to 20.');
+    if (!av) return setError(kind === 'cardio' ? 'Enter how many minutes.' : 'Enter how many reps.');
+    if (bv === null) return setError(kind === 'cardio' ? 'Miles must be a number.' : 'Weight must be a number.');
+    onSave({
+      id: exercise?.id ?? uid(), name: name.trim(), kind,
+      sets: Array.from({ length: n }, (_, i) => ({ a: av, b: bv, done: exercise?.sets[i]?.done ?? false })),
+    });
+  };
+  return (
+    <Sheet title={exercise ? 'Edit exercise' : 'Add exercise'} onClose={onClose}>
+      <Choice options={[['strength', 'Strength'], ['cardio', 'Cardio']]} value={kind} onChange={setKind} />
+      <Field label="Exercise" value={name} onChangeText={setName} placeholder={kind === 'cardio' ? 'Run' : 'Bench press'} />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {kind === 'strength' && <Field label="Sets" value={count} onChangeText={setCount} keyboardType="number-pad" />}
+        <Field label={kind === 'cardio' ? 'Minutes' : 'Reps'} value={a} onChangeText={setA} keyboardType="decimal-pad" />
+        <Field label={kind === 'cardio' ? 'Miles' : 'Weight (lb)'} value={b} onChangeText={setB} keyboardType="decimal-pad" placeholder="Optional" />
+      </View>
+      {!!error && <P color={C.red} bold>{error}</P>}
+      <Button label={exercise ? 'Save' : 'Add to workout'} onPress={save} />
+      {exercise && <Button kind="danger" label="Remove exercise" onPress={() => onRemove(exercise.id)} />}
+    </Sheet>
+  );
+}
+
+function Goals({ onClose }: { onClose: () => void }) {
+  const { s, today, update } = useStore();
+  const [name, setName] = useState('');
+  const [target, setTarget] = useState('');
+  const [unit, setUnit] = useState('');
+  const [error, setError] = useState('');
+  const active = s.goals.filter((g) => !g.until || g.until >= today);
+  const add = () => {
+    const t = num(target);
+    if (!name.trim()) return setError('Give the goal a name.');
+    if (!t) return setError('Enter a daily target above zero.');
+    // Big targets move in tenths, so 8,000 steps doesn't take 8,000 taps.
+    const step = t >= 20 ? Math.max(1, Math.round(t / 10)) : t < 1 ? t : 1;
+    update((o) => ({ ...o, goals: [...o.goals, { id: uid(), name: name.trim(), target: t, unit: unit.trim(), step, from: today }] }));
+    setName(''); setTarget(''); setUnit(''); setError('');
+  };
+  return (
+    <Sheet title="Daily goals" onClose={onClose}>
+      <P color={C.soft}>Changes start today. Past days keep the goals they had.</P>
+      {active.map((g) => (
+        <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <P bold>{g.name}</P>
+            <P size={15} color={C.soft}>{g.workout ? 'Skipped on rest days' : `${g.target.toLocaleString('en-US')} ${g.unit} a day`}</P>
+          </View>
+          <Button small kind="danger" label="Remove" onPress={() => update((o) => ({ ...o, goals: endGoal(o.goals, g.id, today) }))} />
+        </View>
+      ))}
+      {!active.some((g) => g.workout) && (
+        <Button kind="quiet" label="Bring back the workout goal" onPress={() => update((o) => ({ ...o, goals: [{ id: uid(), name: 'Finish the workout', target: 1, unit: '', step: 1, workout: true, from: today }, ...o.goals] }))} />
+      )}
+      <H size={22}>Add a goal</H>
+      <Field label="Goal" value={name} onChangeText={setName} placeholder="Eat protein" />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Field label="Daily target" value={target} onChangeText={setTarget} placeholder="150" keyboardType="decimal-pad" />
+        <Field label="Unit" value={unit} onChangeText={setUnit} placeholder="grams" autoCapitalize="none" />
+      </View>
+      {!!error && <P color={C.red} bold>{error}</P>}
+      <Button label="Add goal" onPress={add} />
+    </Sheet>
+  );
+}
