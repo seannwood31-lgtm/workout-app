@@ -5,8 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Calendar } from './Calendar';
 import { db, explain, rpc, run } from './cloud';
 import { APP_URL, DEMO } from './config';
-import { addDays, dateOf, goalScore, ME, streak, uid, weekOf, weekStanding, type Commitment, type Crew, type Member } from './logic';
+import { addDays, dateOf, goalScore, ME, streak, uid, weekOf, weekStanding, type Commitment, type Crew, type Member, type Post } from './logic';
 import { ownerOf, removeAllPhotos } from './photos';
+import { Challenge, Leaderboard, NewChallenge, Wall, type WallActions } from './GroupExtras';
 import { crew as startingCrew, freshState, iAm } from './seed';
 import { useStore } from './store';
 import { inviteCode } from './sync';
@@ -68,14 +69,14 @@ function Account() {
   };
   return (
     <Page title={invite ? "You're invited" : 'Group'}>
-      <P>{invite ? 'Make an account to join your friend\'s group.' : 'Make an account to start a group or join one. Your log is saved online too, so you keep it if you change phones.'}</P>
+      <P>{invite ? 'Make an S&J Fitness account to join your friend\'s group.' : 'Make an account to start a group or join one. Your log is saved online too, so you keep it if you change phones.'}</P>
       <Choice options={[['new', 'New account'], ['old', 'Sign in']]} value={mode} onChange={(m) => { setMode(m); setError(''); }} />
       {mode === 'new' && <Field label="Your name" value={name} onChangeText={setName} maxLength={40} autoComplete="name" />}
       <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" />
       <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete={mode === 'new' ? 'new-password' : 'current-password'} onSubmitEditing={go} />
       <Problem text={error} />
       <Button disabled={busy} label={busy ? 'One moment' : mode === 'new' ? 'Make account' : 'Sign in'} onPress={go} />
-      <P size={14} color={C.soft}>Your group sees your workouts and goals. Your food, prayers, notes, photos, weight and body levels stay private.</P>
+      <P size={14} color={C.soft}>Your group sees your workouts, goals and habits. Your food, prayers, notes, photos, weight and body levels stay private.</P>
     </Page>
   );
 }
@@ -137,14 +138,37 @@ function NoGroup() {
 function LiveGroup() {
   const { s, me, group: g, today, sync, offline, invite, setInvite } = useStore();
   const [viewing, setViewing] = useState<Member | null>(null);
-  const [sheet, setSheet] = useState<'add' | 'invite' | 'settings' | null>(null);
+  const [sheet, setSheet] = useState<'add' | 'challenge' | 'invite' | 'settings' | null>(null);
   const { busy, error, act } = useAction();
   // Your own log comes from this phone, so a set you just ticked shows at once.
   const crew: Crew = { logs: { ...g!.logs, [me!.id]: s }, checkIns: g!.checkIns };
+  const partner = g!.members.find((m) => m.id === me!.id)?.partner;
+  const addCommitment = async (c: Omit<Commitment, 'id'>) => {
+    try {
+      await run(db!.from('commitments').insert({ group_id: g!.id, name: c.name, per_week: c.perWeek, source: c.source, ...(c.days ? { starts: c.starts, days: c.days } : {}) }));
+    } catch (e) { return explain(e); }
+    await sync();
+    return '';
+  };
+  const wall: WallActions = {
+    add: async (kind, text) => {
+      try { await run(db!.from('posts').insert({ group_id: g!.id, kind, text })); } catch (e) { return explain(e); }
+      await sync();
+      return '';
+    },
+    tap: (p, on) => act(async () => {
+      await run(on ? db!.from('post_taps').delete().match({ post_id: p.id, user_id: me!.id }) : db!.from('post_taps').insert({ post_id: p.id, user_id: me!.id }));
+      await sync();
+    }),
+    answer: (p) => act(async () => { await run(db!.from('posts').update({ answered: true }).eq('id', p.id)); await sync(); }),
+    remove: (p) => act(async () => { await run(db!.from('posts').delete().eq('id', p.id)); await sync(); }),
+  };
+  const setPartner = (id: string | null) => act(async () => { await run(db!.from('people').update({ partner: id }).eq('id', me!.id)); await sync(); });
   const members = g!.members.map((m) => (m.id === me!.id ? { ...m, name: `${m.name} (you)` } : m));
   return (
     <>
       <Board name={g!.name} crew={crew} members={members} mine={me!.id} commitments={g!.commitments}
+        posts={g!.posts} wall={wall} owner={g!.owner === me!.id} partner={partner} onChallenge={() => setSheet('challenge')}
         note={offline ? `Not up to date. ${offline}` : ''} error={error} onMember={setViewing}
         header={<View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ flex: 1 }}><Button kind="yellow" label="Invite friends" onPress={() => setSheet('invite')} /></View>
@@ -166,16 +190,12 @@ function LiveGroup() {
         )}
         <Button label="Add a commitment" onPress={() => setSheet('add')} />
       </Board>
-      {viewing && <MemberSheet member={viewing} mine={me!.id} crew={crew} commitments={g!.commitments} onClose={() => setViewing(null)} />}
+      {viewing && <MemberSheet member={viewing} mine={me!.id} crew={crew} commitments={g!.commitments} onClose={() => setViewing(null)}
+        partner={partner} onPartner={setPartner} error={error} />}
       {sheet === 'add' && (
-        <AddCommitment onClose={() => setSheet(null)} onSave={async (c) => {
-          try {
-            await run(db!.from('commitments').insert({ group_id: g!.id, name: c.name, per_week: c.perWeek, source: c.source }));
-          } catch (e) { return explain(e); }
-          await sync();
-          return '';
-        }} />
+        <AddCommitment onClose={() => setSheet(null)} onSave={addCommitment} />
       )}
+      {sheet === 'challenge' && <NewChallenge onClose={() => setSheet(null)} onSave={addCommitment} />}
       {sheet === 'invite' && <InviteSheet onClose={() => setSheet(null)} />}
       {sheet === 'settings' && <SettingsSheet onClose={() => setSheet(null)} />}
     </>
@@ -190,7 +210,7 @@ function InviteSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title={`Invite to ${g!.name}`} onClose={onClose}>
       <P>Send this link to your friends. They make an account, then they're in.</P>
-      <LinkBox link={link} message={`Join ${g!.name} on our workout app`} />
+      <LinkBox link={link} message={`Join ${g!.name} on S&J Fitness`} />
       <P size={15} color={C.soft}>Anyone with the link can join and see everyone's workouts and goals, so only send it to people you want in.</P>
       {g!.owner === me!.id && <Button kind="quiet" disabled={busy} label="Make a new link and stop the old one" onPress={() => act(async () => { await rpc('new_invite'); await sync(); })} />}
       <Problem text={error} />
@@ -256,20 +276,28 @@ function DemoGroup() {
   const [adding, setAdding] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [challenge, setChallenge] = useState(false);
+  const setPosts = (fn: (p: Post[]) => Post[]) => update((o) => ({ ...o, posts: fn(o.posts ?? []) }));
   const [viewing, setViewing] = useState<Member | null>(null);
   const crew: Crew = { logs: { [ME]: s }, checkIns: s.checkIns };
   const members = s.members.map((m) => (m.id === ME ? { ...m, name: `${m.name} (you)` } : m));
   const mineToday = (c: Commitment) => (x: { member: string; commitment: string; date: string }) => x.member === ME && x.commitment === c.id && x.date === today;
   return (
     <>
-      <Board name={s.groupName} crew={crew} members={members} mine={ME} commitments={s.commitments}
-        note="" onMember={setViewing}
+      <Board name={s.groupName} crew={crew} members={members} mine={ME} commitments={s.commitments} owner posts={s.posts ?? []} onChallenge={() => setChallenge(true)}
+        wall={{
+          add: async (kind, text) => { setPosts((l) => [{ id: uid(), member: ME, kind, text, answered: false, at: new Date().toISOString(), taps: [] }, ...l]); return ''; },
+          tap: () => {},
+          answer: (p) => setPosts((l) => l.map((x) => (x.id === p.id ? { ...x, answered: true } : x))),
+          remove: (p) => setPosts((l) => l.filter((x) => x.id !== p.id)),
+        }}
+        note="" onMember={setViewing} footer={<View style={{ padding: 20 }}><Button kind="quiet" label="Erase my log and start over" onPress={() => setClearing(true)} /></View>}
         header={<Button kind="yellow" label="Invite friends" onPress={() => setInviting(true)} />}
         onCheckIn={(c, on) => update((o) => ({ ...o, checkIns: on ? o.checkIns.filter((x) => !mineToday(c)(x)) : [...o.checkIns, { member: ME, commitment: c.id, date: today }] }))}
         onDrop={(c) => update((o) => ({ ...o, commitments: o.commitments.filter((x) => x.id !== c.id) }))}>
         <Button label="Add a commitment" onPress={() => setAdding(true)} />
-        <Button kind="quiet" label="Erase my log and start over" onPress={() => setClearing(true)} />
       </Board>
+      {challenge && <NewChallenge onClose={() => setChallenge(false)} onSave={async (c) => { update((o) => ({ ...o, commitments: [...o.commitments, { ...c, id: uid() }] })); return ''; }} />}
       {adding && <AddCommitment onClose={() => setAdding(false)} onSave={async (c) => { update((o) => ({ ...o, commitments: [...o.commitments, { ...c, id: uid() }] })); return ''; }} />}
       {viewing && (
         <MemberSheet member={viewing} mine={ME} crew={crew} commitments={s.commitments} onClose={() => setViewing(null)}>
@@ -281,7 +309,7 @@ function DemoGroup() {
         <Sheet title="Invite friends" onClose={() => setInviting(false)}>
           <P>This page keeps everything on one phone, so it can't connect you. The full app can:</P>
           <P>1. Open the link below and tap Group.{'\n'}2. Make an account and start your group.{'\n'}3. Tap Invite friends to get your group's own invite link.</P>
-          <LinkBox link={`${APP_URL}/`} message="Our workout app" />
+          <LinkBox link={`${APP_URL}/`} message="Try S&J Fitness" />
         </Sheet>
       )}
       {clearing && (
@@ -296,19 +324,22 @@ function DemoGroup() {
 
 // ---- Shared by both ---------------------------------------------------------------------------
 
-function Board({ name, crew, members, mine, commitments, note, error = '', header, children, onMember, onCheckIn, onDrop }: {
-  name: string; crew: Crew; members: Member[]; mine: string; commitments: Commitment[]; note: string; error?: string;
-  header?: ReactNode; children: ReactNode; onMember: (m: Member) => void; onCheckIn: (c: Commitment, on: boolean) => void; onDrop: (c: Commitment) => void;
+function Board({ name, crew, members, mine, commitments: agreed, posts, wall, owner, partner, onChallenge, note, error = '', header, footer, children, onMember, onCheckIn, onDrop }: {
+  name: string; crew: Crew; members: Member[]; mine: string; commitments: Commitment[]; note: string;
+  posts: Post[]; wall: WallActions; owner: boolean; partner?: string; onChallenge: () => void; error?: string;
+  header?: ReactNode; footer?: ReactNode; children: ReactNode; onMember: (m: Member) => void; onCheckIn: (c: Commitment, on: boolean) => void; onDrop: (c: Commitment) => void;
 }) {
   const { today } = useStore();
   const pad = useSafeAreaInsets();
   const [nudge, setNudge] = useState('');
+  const [view, setView] = useState<'members' | 'goals' | 'wall'>('members');
+  const commitments = agreed.filter((c) => !c.days), challenges = agreed.filter((c) => c.days);
+  const buddy = members.find((m) => m.id === partner);
   const joined = members.filter((m) => !m.waiting);
   const need = joined.length * commitments.reduce((n, c) => n + c.perWeek, 0);
   const got = joined.flatMap((m) => commitments.map((c) => Math.min(c.perWeek, weekStanding(crew, m.id, c, today).count))).reduce((a, b) => a + b, 0);
   const left = 7 - weekOf(today).indexOf(today);
-  const send = (m: Member, c: Commitment, short: number) => {
-    const text = `Hey ${m.name}, you have ${short} to go on "${c.name}" this week. You've got this!`;
+  const send = (text: string) => {
     // Opens the phone's share sheet, so the message goes out through their own texting app.
     if (Platform.OS === 'web' && !navigator.share) setNudge(text);
     else Share.share({ message: text }).catch(() => setNudge(text));
@@ -329,19 +360,43 @@ function Board({ name, crew, members, mine, commitments, note, error = '', heade
         {header}
       </View>
 
-      <View style={{ padding: 20, paddingBottom: 4 }}>
+      <View style={{ padding: 20, paddingBottom: 0 }}>
+        <Choice options={[['members', 'Members'], ['goals', 'Challenges'], ['wall', 'Prayer & wins']]} value={view} onChange={setView} />
+      </View>
+      {!!error && <View style={{ padding: 20, paddingBottom: 0 }}><Problem text={error} /></View>}
+      {view === 'members' && <>
+      {buddy && (
+        <View style={{ margin: 20, marginBottom: 0, borderRadius: 16, padding: 16, gap: 10, backgroundColor: C.fill }}>
+          <P size={14} color={C.soft} bold>Your accountability partner</P>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Badge name={buddy.name} i={members.indexOf(buddy)} />
+            <View style={{ flex: 1 }}><P size={18} bold>{buddy.name}</P><P size={15} color={C.soft}>{todayLine(crew, buddy.id, today)}</P></View>
+            <Button small label="Check on them" onPress={() => send(`Hey ${buddy.name}, how's today going? What's one thing I can hold you to?`)} />
+          </View>
+          {buddy.partner === mine && <P size={15}>You picked each other.</P>}
+        </View>
+      )}
+      <View style={{ padding: 20 }}>
         <H>Members</H>
         {members.map((m, i) => (
           <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={m.id === mine ? 'See your page' : `See ${m.name}'s page`} onPress={() => onMember(m)}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
             <Badge name={m.name} i={i} />
-            <View style={{ flex: 1 }}><P size={18} bold>{m.name}</P><P size={15} color={C.soft}>{m.waiting ? "Hasn't joined yet" : todayLine(crew, m.id, today)}</P></View>
+            <View style={{ flex: 1 }}><P size={18} bold>{m.name}</P><P size={15} color={C.soft}>{m.waiting ? "Hasn't joined yet" : `${todayLine(crew, m.id, today)}${m.id !== mine && m.partner === mine ? '. Picked you as partner' : ''}`}</P></View>
             <Text style={{ fontSize: 26, color: C.soft }}>›</Text>
           </Pressable>
         ))}
       </View>
-      {!!error && <View style={{ padding: 20, paddingBottom: 0 }}><Problem text={error} /></View>}
-
+      <Leaderboard crew={crew} members={joined} />
+      {footer}
+      </>}
+      {view === 'wall' && <Wall posts={posts} members={members} mine={mine} owner={owner} actions={wall} />}
+      {view === 'goals' && <>
+      <View style={{ padding: 20, gap: 14 }}>
+        {!challenges.length && <P color={C.soft}>No challenge running. Start one and everyone in the group is in it.</P>}
+        {challenges.map((c) => <Challenge key={c.id} c={c} crew={crew} members={joined} mine={mine} canDrop={owner || !c.by || c.by === mine} onCheckIn={(on) => onCheckIn(c, on)} onDrop={() => onDrop(c)} />)}
+        <Button kind={challenges.length ? 'quiet' : 'main'} label="Start a challenge" onPress={onChallenge} />
+      </View>
       {commitments.map((c, ci) => {
         const on = crew.checkIns.some((x) => x.member === mine && x.commitment === c.id && x.date === today);
         return (
@@ -361,7 +416,7 @@ function Board({ name, crew, members, mine, commitments, note, error = '', heade
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 }}>
                     <Badge name={m.name} i={members.indexOf(m)} />
                     <View style={{ flex: 1 }}><P bold>{m.name}</P><P size={15} color={bad ? C.red : C.soft}>{paceText[w.pace]}</P></View>
-                    {m.id !== mine && w.need > 0 && <Button small kind="quiet" label="Nudge" onPress={() => send(m, c, w.need)} />}
+                    {m.id !== mine && w.need > 0 && <Button small kind="quiet" label="Nudge" onPress={() => send(`Hey ${m.name}, you have ${w.need} to go on "${c.name}" this week. You've got this!`)} />}
                     <Text style={{ fontFamily: F.big, fontSize: 28, color: C.ink, minWidth: 40, textAlign: 'right' }}>{w.count}/{c.perWeek}</Text>
                   </View>
                   <View accessibilityLabel={`${m.name}: ${w.count} of ${c.perWeek}`} style={{ flexDirection: 'row', gap: 5 }}>
@@ -374,7 +429,7 @@ function Board({ name, crew, members, mine, commitments, note, error = '', heade
                 </View>
               );
             })}
-            {(!c.by || c.by === mine) && (
+            {(owner || !c.by || c.by === mine) && (
               <Pressable accessibilityRole="button" accessibilityLabel={`Drop ${c.name}`} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }} onPress={() => onDrop(c)}>
                 <P size={15} color={C.soft} bold>Drop this commitment</P>
               </Pressable>
@@ -386,6 +441,7 @@ function Board({ name, crew, members, mine, commitments, note, error = '', heade
         {!commitments.length && <P color={C.soft}>Nothing agreed yet. Add the first thing you'll all hold each other to.</P>}
         {children}
       </View>
+      </>}
       {!!nudge && (
         <Sheet title="Send a nudge" onClose={() => setNudge('')}>
           <P>Copy this and text it to them:</P>
@@ -397,8 +453,9 @@ function Board({ name, crew, members, mine, commitments, note, error = '', heade
 }
 
 /** One person's page: today, this week, then their calendar. children shows only for someone who hasn't joined. */
-function MemberSheet({ member: m, mine, crew, commitments, onClose, children }: {
+function MemberSheet({ member: m, mine, crew, commitments, onClose, children, partner, onPartner, error = '' }: {
   member: Member; mine: string; crew: Crew; commitments: Commitment[]; onClose: () => void; children?: ReactNode;
+  partner?: string; onPartner?: (id: string | null) => void; error?: string;
 }) {
   const { today } = useStore();
   const log = crew.logs[m.id];
@@ -423,10 +480,14 @@ function MemberSheet({ member: m, mine, crew, commitments, onClose, children }: 
         ))}
         {goals.total > 0 && <P>{goals.met} of {goals.total} daily goals met{run > 1 ? `. ${run}-day streak` : ''}</P>}
       </View>
-      {commitments.length > 0 && (
+      {onPartner && m.id !== mine && (
+        <Button kind={partner === m.id ? 'yellow' : 'quiet'} label={partner === m.id ? 'Your partner. Tap to stop' : 'Make them my accountability partner'} onPress={() => onPartner(partner === m.id ? null : m.id)} />
+      )}
+      <Problem text={error} />
+      {commitments.some((c) => !c.days) && (
         <View style={{ gap: 6 }}>
           <H size={22}>This week</H>
-          {commitments.map((c) => {
+          {commitments.filter((c) => !c.days).map((c) => {
             const w = weekStanding(crew, m.id, c, today);
             return (
               <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

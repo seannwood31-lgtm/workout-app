@@ -36,6 +36,7 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
       <View style={{ backgroundColor: C.head, paddingTop: pad.top + 16, paddingBottom: 20 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12 }}>
           <View style={{ flex: 1, gap: 4 }}>
+            <Text style={{ fontFamily: F.big, fontSize: 18, color: C.accent }}>S&J Fitness</Text>
             {date === today && <P color={C.onHead} bold>{greeting(new Date().getHours())}{who ? `, ${who.split(' ')[0]}` : ''}</P>}
             <H color={C.onHead} size={42}>{name}</H>
             <P color={C.headPale}>

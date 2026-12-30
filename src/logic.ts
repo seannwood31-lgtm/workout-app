@@ -41,6 +41,8 @@ export type Member = {
   name: string;
   /** On the list, but not in the group yet, so there is nothing of theirs to show. */
   waiting?: boolean;
+  /** Who they picked to keep them accountable. */
+  partner?: string;
 };
 export type Commitment = {
   id: string;
@@ -48,9 +50,14 @@ export type Commitment = {
   perWeek: number;
   /** workouts and goals fill in from your log; checkin is ticked by hand. */
   source: 'workouts' | 'goals' | 'checkin';
+  /** A challenge: every day from this date, for this many days. */
+  starts?: string;
+  days?: number;
   /** Who added it, when that is known. Only they can drop it. */
   by?: string;
 };
+/** A prayer request or a win on the group's wall. taps are the people who prayed or cheered. */
+export type Post = { id: string; member: string; kind: 'prayer' | 'win'; text: string; answered: boolean; at: string; taps: string[] };
 export type CheckIn = { member: string; commitment: string; date: string };
 export type State = {
   v: 1;
@@ -60,6 +67,8 @@ export type State = {
   members: Member[];
   commitments: Commitment[];
   checkIns: CheckIn[];
+  /** The wall in the shared preview. Real groups keep theirs online. */
+  posts?: Post[];
   profile: Profile | null;
   /** Best sets typed in on the Body tab, by lift id. */
   bests: Record<string, Best>;
@@ -182,6 +191,20 @@ export const weekStanding = (crew: Crew, member: string, c: Commitment, today: s
   const daysLeft = 6 - i + (hits[i] ? 0 : 1);
   const pace: Pace = need <= 0 ? 'done' : need > daysLeft ? 'missed' : need === daysLeft ? 'at risk' : 'on track';
   return { hits, count, need: Math.max(0, need), daysLeft, pace };
+};
+
+/** How someone is doing in a challenge. day is 0 before it starts and stops at its last day. */
+export const challengeStanding = (crew: Crew, member: string, c: Commitment, today: string) => {
+  const dates = Array.from({ length: c.days! }, (_, i) => addDays(c.starts!, i)), past = dates.filter((d) => d <= today);
+  const hits = dates.map((d) => d <= today && hitOn(crew, member, c, d));
+  return { hits, count: hits.filter(Boolean).length, day: past.length, over: today > dates.at(-1)! };
+};
+/** This week's points: the Discipline Score of each day so far, added up. */
+export const weekPoints = (log: Log, today: string) => weekOf(today).filter((d) => d <= today).reduce((n, d) => n + (dayScore(log, d) ?? 0), 0);
+/** Highest first. People with the same points share a place. */
+export const leaderboard = (crew: Crew, members: Member[], today: string) => {
+  const rows = members.flatMap((m) => (crew.logs[m.id] ? [{ member: m, points: weekPoints(crew.logs[m.id]!, today) }] : [])).sort((a, b) => b.points - a.points);
+  return rows.map((r) => ({ ...r, place: rows.findIndex((x) => x.points === r.points) + 1 }));
 };
 
 /** Past workouts to repeat, newest first, one for each title. */

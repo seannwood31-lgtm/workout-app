@@ -10,7 +10,7 @@ const js = readFileSync(`dist/${src[1]}`, 'utf8')
 html = html.replace(src[0], () => `<script>${js}</script>`)
   .replace(/<link rel="(icon|apple-touch-icon|manifest)"[^>]*>/g, '')
   .replace(', viewport-fit=cover', '')
-  .replace('<title>Workout</title>', '<title>Workout app</title>\n    <meta name="claude:search" content="A phone workout tracker with four tabs: a daily plan with sets to tick off and goals, a tappable body figure that rates strength by muscle and suggests exercises, a month calendar of goals met, and a group page of weekly commitments. Bold colors with a choice of six color themes. Opens with sample data.">');
+  .replace(/<title>.*?<\/title>/, '<title>S&amp;J Fitness</title>\n    <meta name="claude:search" content="S&amp;J Fitness, a phone app for training and daily discipline. Tabs for today (Bible verse, prayer, habits, workout, food), body (strength levels, weight, records, exercise library), a calendar with reports, a group with points, challenges and prayer requests, and a lift and month planner.">');
 rmSync('preview', { recursive: true, force: true });
 mkdirSync('preview');
 writeFileSync('preview/index.html', html);

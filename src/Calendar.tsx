@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { averageScore, dateOf, goalScore, goalsOn, monthGrid, progressOf, streak, summary, type Log } from './logic';
 import { totals } from './food';
+import { WeekReport, YearReview } from './ReportSheets';
 import { useStore } from './store';
 import { verseFor } from './verses';
 import { Button, C, F, H, P, Plate, Tick } from './ui';
@@ -23,6 +24,7 @@ export function Calendar({ openDay, log, start }: { openDay?: (d: string) => voi
   const run = streak(s, today), done = averageScore(s, days);
   const move = (n: number) => { const d = new Date(ym[0], ym[1] + n, 1, 12); setYm([d.getFullYear(), d.getMonth()]); };
 
+  const [report, setReport] = useState<'week' | 'year' | null>(null);
   const day = s.days[picked];
   const goals = goalsOn(s, picked);
   // Food is private, so a group mate's calendar never has any.
@@ -66,6 +68,15 @@ export function Calendar({ openDay, log, start }: { openDay?: (d: string) => voi
           </View>
         ))}
       </View>
+
+      {!log && (
+        <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 20 }}>
+          <View style={{ flex: 1 }}><Button label="Weekly report" onPress={() => setReport('week')} /></View>
+          <View style={{ flex: 1 }}><Button kind="quiet" label="Year in review" onPress={() => setReport('year')} /></View>
+        </View>
+      )}
+      {report === 'week' && <WeekReport onClose={() => setReport(null)} />}
+      {report === 'year' && <YearReview onClose={() => setReport(null)} />}
 
       <View style={{ padding: 20, gap: 12 }}>
         <H>{dateOf(picked).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</H>

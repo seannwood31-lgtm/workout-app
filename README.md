@@ -1,4 +1,4 @@
-# Workout app
+# S&J Fitness
 
 A phone app to plan and log workouts, track daily goals, see your strength by body part, and keep a group accountable. Built with Expo (React Native).
 
@@ -17,8 +17,8 @@ Scan the QR code with the Camera app on an iPhone that has [Expo Go](https://exp
 
 - **Today**: a verse and prayer, your daily habits and Discipline Score, the day's workout, calories and protein.
 - **Body**: tap a muscle for its best exercises and your level, from Beginner to Elite. Track weight, measurements, records and photos, and look up any exercise.
-- **Calendar**: what you did each day and whether you met your goals.
-- **Group**: invite friends with a link, see each other's workouts and goals, and keep weekly commitments. Each person can change only their own.
+- **Calendar**: what you did each day, monthly completion and Perfect Days, a weekly report and a year in review.
+- **Group**: invite friends with a link, see each other's workouts and goals, rank by points, run challenges, pick an accountability partner, and share prayer requests and wins. Each person can change only their own.
 - **Lifts**: get a workout for any body part, set for your level, design your own split with the plus button, and lay it out over a whole month.
 - **Colors**: tap the three dots at the top of Today.
 
@@ -26,7 +26,7 @@ Scan the QR code with the Camera app on an iPhone that has [Expo Go](https://exp
 
 Accounts and shared logs live in a [Supabase](https://supabase.com) project. The tables and the rules for who can see and change what are in `supabase/migrations/`. The address and key in `src/config.ts` are meant to be public; the rules do the protecting.
 
-- Your group sees your workouts and goals. Food, splits, notes, height, weight and body levels are private to you.
+- Your group sees your workouts and goals. Food, prayers, splits, notes, measurements, height, weight and body levels are private to you. Progress photos never leave the phone.
 - The app works offline and sends changes when it reconnects.
 - In Supabase, turn off **Authentication > Sign In / Providers > Email > Confirm email**, or new accounts wait for an email that may never arrive.
 - A free Supabase project pauses after about a week without use. Open the project in Supabase and resume it.
@@ -51,4 +51,4 @@ Targets come from [Strength Level](https://strengthlevel.com/strength-standards)
 - `npm run typecheck`: type check
 - `npm run preview`: pack a one-file web version with sample data into `preview/`
 
-The body figure is from [react-native-body-highlighter](https://www.npmjs.com/package/react-native-body-highlighter) (MIT).
+Bible verses are from the [World English Bible](https://ebible.org/web/), which is in the public domain. The body figure is from [react-native-body-highlighter](https://www.npmjs.com/package/react-native-body-highlighter) (MIT).
