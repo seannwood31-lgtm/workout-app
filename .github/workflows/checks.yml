@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: checks
+  group: site
   cancel-in-progress: true
 jobs:
   check:
