@@ -8,37 +8,62 @@ import { logWeight } from './progress';
 import { Progress } from './ProgressTab';
 import { ownBests } from './seed';
 import { useStore } from './store';
-import { levelName, LEVELS, LIFTS, PARTS, partRating, suggestWeight, type Move, type Part, type PartRating } from './strength';
-import { mix, shades } from './themes';
-import { Button, C, Choice, F, Field, H, num, P, Sheet, WIDTH } from './ui';
+import { levelName, LEVELS, LIFTS, PARTS, partRating, suggestWeight, type Move, type Part, type PartRating, type SharedLevels } from './strength';
+import { shades } from './themes';
+import { Button, C, Choice, F, Field, H, num, P, shade, Sheet, WIDTH } from './ui';
 
-const UNRATED = '#d9dce3';
 const SHORT = ['Beginner', 'Novice', 'Interm.', 'Advanced', 'Elite'];
 /** Drawn, but not something you train here. */
 const PLAIN: Slug[] = ['head', 'neck', 'hands', 'feet', 'knees', 'ankles'];
-const shade = (level: number | undefined) => (level === undefined ? UNRATED : level < 0 ? mix(C.main, C.white, 0.9) : shades(C.main)[level]);
+
+/** The front and back figure, colored by level. */
+export function BodyMap({ level, sex, onPart, side = 14 }: { level: (part: string) => number | undefined; sex: 'male' | 'female'; onPart?: (p: Part) => void; /** Space left on each side. */ side?: number }) {
+  const { width } = useWindowDimensions();
+  const plain = PLAIN.map((slug) => ({ slug, styles: { fill: '#eceef2', stroke: C.white, strokeWidth: 3 } }));
+  const rated = PARTS.flatMap((x) => x.slugs.map((slug) => ({ slug: slug as Slug, styles: { fill: shade(level(x.id)), stroke: C.white, strokeWidth: 3 } })));
+  const figure = {
+    data: [...rated, ...plain], gender: sex, scale: (Math.min(width, WIDTH) - side * 2) / 400, border: '#9aa1b0', defaultFill: '#eceef2',
+    ...(onPart ? { onBodyPartPress: (b: { slug?: string }) => { const hit = PARTS.find((x) => x.slugs.includes(b.slug ?? '')); if (hit) onPart(hit); } } : {}),
+  } as const;
+  return <View style={{ flexDirection: 'row', justifyContent: 'center' }}><Figure side="front" {...figure} /><Figure side="back" {...figure} /></View>;
+}
+const LevelKey = () => (
+  <View style={{ flexDirection: 'row', gap: 3 }}>
+    {LEVELS.map((l, i) => (
+      <View key={l} style={{ flex: 1, gap: 4 }}>
+        <View style={{ height: 12, backgroundColor: shades(C.main)[i], borderRadius: 3 }} />
+        <Text numberOfLines={1} style={{ fontSize: 13, color: C.soft, textAlign: 'center' }}>{SHORT[i]}</Text>
+      </View>
+    ))}
+  </View>
+);
+/** Someone's levels as their group sees them. */
+export function SharedBody({ of: v }: { of: SharedLevels }) {
+  const rated = PARTS.filter((x) => v.parts[x.id] !== undefined);
+  return (
+    <View style={{ gap: 12 }}>
+      <BodyMap level={(id) => v.parts[id]} sex={v.figure} side={20} />
+      <LevelKey />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {rated.map((x) => (
+          <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.fill, borderRadius: 12, paddingHorizontal: 12, minHeight: 54, flexBasis: '47%', flexGrow: 1 }}>
+            <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: shade(v.parts[x.id]) }} />
+            <View style={{ flex: 1 }}><P bold size={15}>{x.name}</P><P size={14} color={C.soft}>{levelName(v.parts[x.id])}</P></View>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 export function Body() {
   const { s } = useStore();
   const pad = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const [open, setOpen] = useState<Part | null>(null);
   const [editing, setEditing] = useState(false);
   const [view, setView] = useState<'levels' | 'progress' | 'library'>('levels');
   const p = s.profile;
   const levels = new Map(PARTS.map((x) => [x.id, partRating(s, x)?.level]));
-  const plain = PLAIN.map((slug) => ({ slug, styles: { fill: '#eceef2', stroke: C.white, strokeWidth: 3 } }));
-  const rated = PARTS.flatMap((x) => x.slugs.map((slug) => ({
-    slug: slug as Slug, styles: { fill: shade(levels.get(x.id)), stroke: C.white, strokeWidth: 3 },
-  })));
-  const figure = {
-    data: [...rated, ...plain], gender: p?.sex ?? 'male', scale: (Math.min(width, WIDTH) - 28) / 400, border: '#9aa1b0',
-    defaultFill: '#eceef2',
-    onBodyPartPress: (b: { slug?: string }) => {
-      const hit = PARTS.find((x) => x.slugs.includes(b.slug ?? ''));
-      if (hit) setOpen(hit);
-    },
-  } as const;
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
@@ -57,19 +82,9 @@ export function Body() {
       {view === 'library' && <Library />}
       {view === 'levels' && (
         <>
-          <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 14 }}>
-            <Figure side="front" {...figure} />
-            <Figure side="back" {...figure} />
-          </View>
+          <View style={{ marginTop: 14 }}><BodyMap level={(id) => levels.get(id)} sex={p?.sex ?? 'male'} onPart={setOpen} /></View>
           <View style={{ paddingHorizontal: 20, marginTop: 10, gap: 6 }}>
-            <View style={{ flexDirection: 'row', gap: 3 }}>
-              {LEVELS.map((l, i) => (
-                <View key={l} style={{ flex: 1, gap: 4 }}>
-                  <View style={{ height: 12, backgroundColor: shades(C.main)[i], borderRadius: 3 }} />
-                  <Text numberOfLines={1} style={{ fontSize: 13, color: C.soft, textAlign: 'center' }}>{SHORT[i]}</Text>
-                </View>
-              ))}
-            </View>
+            <LevelKey />
             <P size={14} color={C.soft}>Levels come from the sets you check off in your workouts. Tap a muscle to see which lifts count. Gray means none logged yet.</P>
           </View>
 

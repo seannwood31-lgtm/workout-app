@@ -24,7 +24,7 @@ const partNames = (ids: string[]) => ids.map((id) => partById(id)?.name).filter(
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export function Lifts({ openToday, openCalendar }: { openToday: () => void; openCalendar: (date: string) => void }) {
-  const { s, update } = useStore();
+  const { s, update, group, share } = useStore();
   const pad = useSafeAreaInsets();
   const [open, setOpen] = useState<Open | null>(null);
   const levels = levelsOf(s), how = styleOf(s);
@@ -46,6 +46,7 @@ export function Lifts({ openToday, openCalendar }: { openToday: () => void; open
 
       <View style={{ padding: 20, gap: 14 }}>
         <H>My splits</H>
+        {!!s.splits.length && group && share.splits && <P size={15} color={C.soft}>Your group can see these. You can hide them on your page in the Group tab.</P>}
         {!s.splits.length && <P color={C.soft}>Tap the plus to design your own split, day by day.</P>}
         {s.splits.map((x) => (
           <View key={x.id} style={{ borderWidth: 1, borderColor: C.line, borderRadius: 16, overflow: 'hidden' }}>

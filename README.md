@@ -26,7 +26,7 @@ Scan the QR code with the Camera app on an iPhone that has [Expo Go](https://exp
 
 Accounts and shared logs live in a [Supabase](https://supabase.com) project. The tables and the rules for who can see and change what are in `supabase/migrations/`. The address and key in `src/config.ts` are meant to be public; the rules do the protecting.
 
-- Your group sees your workouts and goals. Food, prayers, splits, notes, measurements, height, weight and body levels are private to you. Progress photos never leave the phone.
+- Your group sees your workouts, goals, splits and level for each muscle (splits and levels can be hidden). Food, prayers, journal, notes, birth date, measurements, height and weight are private to you. Progress photos stay on the phone unless you send one to the group chat.
 - The app works offline and sends changes when it reconnects.
 - In Supabase, turn off **Authentication > Sign In / Providers > Email > Confirm email**, or new accounts wait for an email that may never arrive.
 - A free Supabase project pauses after about a week without use. Open the project in Supabase and resume it.
@@ -48,6 +48,10 @@ Reminders are calendar files in `public/`, because a website can't alert a phone
 ## Group chat and nudges
 
 `src/Chat.tsx`. A nudge is a chat message with the person it was meant for, and its words can be edited first. The chat refreshes every 4 seconds while open and with the 30-second sync otherwise. Unread counts are kept on each phone. Only the group's members can read or write it, enforced in the database.
+
+### Photos in the chat
+
+`src/SharePhoto.tsx`. Photos are re-encoded, so no location data goes with them, and stored as rows in `message_photos` rather than files with links. Only `send_photo()` can add one, and it refuses anyone under 18 or with no birth date saved. Deleting the message, leaving the group or deleting the account removes the photo.
 
 ## How levels work
 

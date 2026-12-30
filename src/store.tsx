@@ -1,14 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
-import { db, explain, pullChat, pullGroup, pullMine, push, rpc, type Group } from './cloud';
+import { db, explain, pullChat, pullGroup, pullMine, push, forgetPhotos, rpc, run, type Group, type Sharing } from './cloud';
 import { DEMO } from './config';
 import { emptyDay, keyOf, missingHabits, uid, type Day, type State } from './logic';
 import { ownerOf, removeAllPhotos } from './photos';
 import { dropOldHistory, freshState, sampleState, withCrew } from './seed';
 import { isTheme, type ThemeId } from './themes';
+import { sharedLevels } from './strength';
 import { setColors } from './ui';
-import { changes, firstUpload, inviteCode, merge } from './sync';
+import { changes, firstUpload, inviteCode, merge, readLevels, readSplits } from './sync';
 
 const KEY = DEMO ? 'workout-app/v1' : 'workout-app/v2';
 const SYNC = 'workout-app/sync', INVITE = 'workout-app/invite', THEME = 'workout-app/theme', CHAT = 'workout-app/chat-read';
@@ -41,6 +42,9 @@ type Ctx = {
   sync: () => Promise<string>;
   signUp: (email: string, password: string) => Promise<string>;
   /** Changes the name the group sees. */
+  /** Whether group mates can see your splits and your body levels. */
+  share: Sharing;
+  setShare: (what: keyof Sharing, on: boolean) => Promise<string>;
   rename: (name: string) => Promise<string>;
   /** Joins the group whose invite was opened, if there was one. Resolves to the problem, or ''. */
   joinInvited: () => Promise<string>;
@@ -75,6 +79,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeId>('plates');
   const [offline, setOffline] = useState('');
   const [invite, setInviteState] = useState<string | null>(null);
+  const [share, putShare] = useState<Sharing>({ splits: true, levels: true });
   const [chatRead, setChatRead] = useState('');
   const groupId = useRef<string | null>(null);
   groupId.current = group?.id ?? null;
@@ -129,6 +134,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Anything edited while that was on its way still has to go.
       keep({ ...saved.current, unsent: [...new Set([...saved.current.unsent.filter((k) => !sending.includes(k)), ...changes(was, now.current!)])] });
     }
+    // The group sees a copy of your splits and levels. This puts right anything that differs, whatever changed it.
+    const st = now.current!, copy = {
+      splits: mine.share.splits ? readSplits(st.splits) : [], levels: mine.share.levels ? readLevels(sharedLevels(st)) : readLevels({}),
+    };
+    if (JSON.stringify(copy) !== JSON.stringify(mine.copy)) await run(db!.from('people').update(copy).eq('id', id));
+    putShare(mine.share);
     setGroup(await pullGroup(keyOf(new Date())));
     setSynced(true); setOffline('');
   }, [keep, put]);
@@ -198,7 +209,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const forget = () => {
     clearTimeout(timer.current);
     keep({ user: null, name: '', unsent: [] });
-    put(freshState(today)); setMe(null); setGroup(null); setSynced(false); setOffline(''); readChat('');
+    put(freshState(today)); setMe(null); setGroup(null); setSynced(false); setOffline(''); readChat(''); putShare({ splits: true, levels: true }); forgetPhotos();
   };
   const unread = me && group ? group.chat.filter((m) => m.member !== me.id && m.at > chatRead).length : 0;
   const joinInvited: Ctx['joinInvited'] = async () => {
@@ -212,6 +223,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const problem = await sync();
     if (!problem) await joinInvited();
     return problem;
+  };
+  const setShare: Ctx['setShare'] = async (what, on) => {
+    const { error } = await db!.from('people').update({ [`share_${what}`]: on, ...(on ? {} : { [what]: what === 'splits' ? [] : {} }) }).eq('id', me!.id);
+    if (error) return explain(error);
+    return sync();
   };
   const rename: Ctx['rename'] = async (name) => {
     const { error } = await db!.from('people').update({ name }).eq('id', me!.id);
@@ -245,7 +261,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return '';
   };
   return (
-    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, unread, loadChat, readChat, invite, setInvite, sync, rename, joinInvited, signUp, signIn, signOut, deleteAccount }}>
+    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, unread, loadChat, readChat, invite, setInvite, sync, share, setShare, rename, joinInvited, signUp, signIn, signOut, deleteAccount }}>
       {children}
     </StoreContext.Provider>
   );

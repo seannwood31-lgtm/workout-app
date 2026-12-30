@@ -60,7 +60,7 @@ export type Commitment = {
 /** A prayer request or a win on the group's wall. taps are the people who prayed or cheered. */
 export type Post = { id: string; member: string; kind: 'prayer' | 'win'; text: string; answered: boolean; at: string; taps: string[] };
 /** One line in the group chat. nudged is the member it was meant for, when it was a nudge. */
-export type Message = { id: string; member: string; text: string; at: string; nudged?: string };
+export type Message = { id: string; member: string; text: string; at: string; nudged?: string; photo?: true };
 export type CheckIn = { member: string; commitment: string; date: string };
 export type State = {
   v: 1;

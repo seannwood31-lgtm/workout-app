@@ -121,7 +121,11 @@ const SHORT: Record<string, string> = { db: 'dumbbell', bb: 'barbell' };
 const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ')
   .map((w) => SHORT[w] ?? (/[^s]s$/.test(w) ? w.slice(0, -1) : w)).join(' ');
 const BY_NAME = new Map(Object.values(LIFTS).flatMap((l) => [l.name, ...l.also].map((n) => [clean(n), l] as const)));
-export const liftByName = (name: string) => BY_NAME.get(clean(name));
+const SEEN = new Map<string, Lift | undefined>();
+export const liftByName = (name: string) => {
+  if (!SEEN.has(name)) SEEN.set(name, BY_NAME.get(clean(name)));
+  return SEEN.get(name);
+};
 
 /** Every ticked set of a lift, by day, oldest first. */
 const liftDays = (s: State, liftId: string) => Object.keys(s.days).sort().flatMap((date) => {
@@ -352,6 +356,44 @@ export const partRating = (s: State, part: Part): PartRating | null => {
   const level = Math.floor(score + 1e-9), at = BEATS[level] ?? 0;
   return { score, level, beats: Math.round(at + ((BEATS[level + 1] ?? at) - at) * (score - level)), lifts };
 };
+
+export type LevelUp = { date: string; part: string; name: string; /** null the first time a part is rated. */ from: number | null; to: number };
+/**
+ * Every time a part reached a level it hadn't reached before, newest first, worked out from the log by rating each day
+ * as it stood. Climbing back after a dip isn't listed twice. Typed-in sets have no date, so they only set the starting level.
+ */
+export const levelUps = (s: State, today: string): LevelUp[] => {
+  const p = s.profile;
+  if (!p || p.sample) return [];
+  const weighed = Object.keys(s.weights).sort();
+  const lbOn = (date: string) => { const d = weighed.filter((x) => x <= date).at(-1) ?? weighed[0]; return d ? s.weights[d] : p.weightLb; };
+  return PARTS.flatMap((part) => {
+    // Just this part's exercises, so a long log stays quick.
+    const mine = Object.keys(s.days).filter((d) => d <= today).sort().flatMap((date) => {
+      const exercises = s.days[date].exercises.filter((e) => { const l = liftByName(e.name); return l && part.lifts.includes(l.id) && e.sets.some((x) => x.done); });
+      return exercises.length ? [[date, { ...s.days[date], exercises }] as const] : [];
+    });
+    const first = mine[0]?.[0];
+    if (!first) return [];
+    const level = (days: typeof mine, date: string) => partRating({ ...s, profile: { ...p, weightLb: lbOn(date) }, days: Object.fromEntries(days) }, part)?.level ?? null;
+    let top = level([], first);
+    const out: LevelUp[] = [];
+    // A weigh-in can change a level too.
+    for (const date of [...new Set([...mine.map(([d]) => d), ...weighed.filter((d) => d > first && d <= today)])].sort()) {
+      const now = level(mine.filter(([d]) => d <= date), date);
+      if (now === null || (top !== null && now <= top)) continue;
+      out.push({ date, part: part.id, name: part.name, from: top, to: now });
+      top = now;
+    }
+    return out;
+  }).sort((a, b) => b.date.localeCompare(a.date));
+};
+
+/** What a group mate sees: a level for each rated part, and which figure to draw. Not the lifts or body size behind it. */
+export type SharedLevels = { figure: Profile['sex']; parts: Record<string, number> };
+export const sharedLevels = (s: State): SharedLevels => (!s.profile || s.profile.sample ? { figure: 'male', parts: {} } : {
+  figure: s.profile.sex, parts: Object.fromEntries(PARTS.flatMap((p) => { const r = partRating(s, p); return r ? [[p.id, r.level]] : []; })),
+});
 
 /** A working weight for a planned set: 90% of what the best set predicts, to the nearest 5 lb. */
 export const suggestWeight = (s: State, move: Pick<Move, 'name' | 'reps'>) => {

@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { THEMES, type Theme, type ThemeId } from './themes';
+import { mix, shades, THEMES, type Theme, type ThemeId } from './themes';
 
 /** Every color in the app. setColors swaps the themed ones in place, then the store redraws. */
 export const C = {
@@ -13,6 +13,8 @@ export const C = {
   soft: '#585e6b', line: '#dfe2e8', bg: '#ffffff', fill: '#eef1f6', white: '#ffffff',
 };
 export const setColors = (id: ThemeId) => { Object.assign(C, THEMES[id]); };
+/** A muscle's color on the body figure. Gray isn't rated yet. */
+export const shade = (level?: number | null) => (level == null ? '#d9dce3' : level < 0 ? mix(C.main, C.white, 0.9) : shades(C.main)[level]);
 export const F = { big: 'BarlowCondensed_700Bold' };
 export const WIDTH = 480;
 
@@ -50,6 +52,7 @@ const icons = {
   lifts: 'M2 12h3M19 12h3M5 7v10M8 5v14M16 5v14M19 7v10M8 12h8',
   body: 'M12 7a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM4 10l5-1h6l5 1M9 9v13M15 9v13M9 15h6',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  photo: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16.5a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4z',
   group: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 010 6.5M18 14.5c2.2.8 3.5 2.7 3.5 5.5',
 };
 export const Icon = ({ name, color }: { name: keyof typeof icons; color: string }) => (

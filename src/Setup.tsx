@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { rpc } from './cloud';
 import { APP_URL } from './config';
+import { BirthFields, birthText } from './BirthFields';
 import { ageOn, birthOf, finishSetup, habitsOn, lightest, MIN_AGE, setBody, stepsFor, suggestedHabits, type About, type Step } from './onboarding';
 import { useStore } from './store';
 import { inviteCode } from './sync';
@@ -119,10 +120,7 @@ function Name({ frame, next }: StepProps) {
 
 function Birth({ frame, next }: StepProps) {
   const { s, today, deleteAccount } = useStore();
-  const old = s.about?.birth?.split('-').map(Number);
-  const [m, setM] = useState(old ? String(old[1]) : '');
-  const [d, setD] = useState(old ? String(old[2]) : '');
-  const [y, setY] = useState(old ? String(old[0]) : '');
+  const [born, setBorn] = useState(birthText(s.about?.birth));
   const [young, setYoung] = useState(false);
   const { busy, error, setError, act } = useAction();
   if (young) return (
@@ -133,7 +131,7 @@ function Birth({ frame, next }: StepProps) {
     </Paper>
   );
   const go = () => {
-    const birth = birthOf(m, d, y, today);
+    const birth = birthOf(born.m, born.d, born.y, today);
     if (!birth) return setError('Check the date, for example 4 / 27 / 2003.');
     setError('');
     if (ageOn(birth, today) < MIN_AGE) return setYoung(true);
@@ -142,12 +140,8 @@ function Birth({ frame, next }: StepProps) {
   return (
     <Paper {...frame} onSkip={() => next()} foot={<Night label="Continue" onPress={go} />}>
       <H size={34}>How old are you?</H>
-      <P color={C.soft}>Used to work out your daily calories. Only you can see it.</P>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Field label="Month" value={m} onChangeText={setM} keyboardType="number-pad" maxLength={2} placeholder="4" />
-        <Field label="Day" value={d} onChangeText={setD} keyboardType="number-pad" maxLength={2} placeholder="27" />
-        <Field label="Year" value={y} onChangeText={setY} keyboardType="number-pad" maxLength={4} placeholder="2003" />
-      </View>
+      <P color={C.soft}>Used to work out your daily calories, and to keep photo sharing to adults. Only you can see it.</P>
+      <BirthFields value={born} onChange={setBorn} />
       <Problem text={error} />
     </Paper>
   );
@@ -174,7 +168,7 @@ function BodySize({ frame, next }: StepProps) {
   return (
     <Paper {...frame} onSkip={() => next()} foot={<Night label="Continue" onPress={go} />}>
       <H size={34}>What is your current height and weight?</H>
-      <P color={C.soft}>Used for your strength levels, food targets and weight chart. Only you can see it.</P>
+      <P color={C.soft}>Used for your strength levels, food targets and weight chart. Only you can see these numbers.</P>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Field label="Height (feet)" value={ft} onChangeText={setFt} keyboardType="number-pad" placeholder="5" />
         <Field label="Inches" value={inch} onChangeText={setInch} keyboardType="decimal-pad" placeholder="10" />

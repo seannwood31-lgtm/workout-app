@@ -103,3 +103,29 @@ test('every part can reach every level, and shares of lifters stay in range', ()
     if (lb === 5000) assert.equal(r.level, 4);
   }
 });
+
+test('level-ups are dated, count only new highs, and end at the level Body shows', () => {
+  const bench = (b: number) => ({ title: '', finished: true, rest: false, note: '', progress: {}, exercises: [{ id: 'x', name: 'Bench press', kind: 'strength' as const, sets: [{ a: 5, b, done: true }] }] });
+  const s = { ...with_(man(180)), days: { '2026-09-01': bench(115), '2026-09-08': bench(155), '2026-09-15': bench(205), '2026-09-22': bench(215), '2026-09-29': bench(225), '2026-12-29': bench(95), '2026-12-30': bench(245), '2027-02-01': bench(400) } };
+  const ups = S.levelUps(s, '2026-12-30').filter((u) => u.part === 'chest');
+  assert.equal(ups.at(-1)!.date, '2026-09-01'); assert.equal(ups.at(-1)!.from, null);
+  assert.ok(ups.length >= 2); ups.slice(0, -1).forEach((u, i) => { assert.equal(u.from, ups[i + 1].to); assert.ok(u.to > u.from!); });
+  assert.ok(ups.every((u) => u.date <= '2026-09-29'), JSON.stringify(ups));
+  // The newest one matches the figure while nothing has dipped.
+  const early = { ...s, days: Object.fromEntries(Object.entries(s.days).filter(([d]) => d <= '2026-09-29')) };
+  assert.equal(S.levelUps(early, '2026-12-30').find((u) => u.part === 'chest')!.to, S.partRating(early, S.PARTS.find((p) => p.id === 'chest')!)!.level);
+});
+test('typed-in sets set the starting level without a date, and an unticked plan is no level-up', () => {
+  const s = { ...with_(man(180), { bench: { weight: 225, reps: 1 } }), days: { '2026-12-01': { title: '', finished: false, rest: false, note: '', progress: {}, exercises: [{ id: 'x', name: 'Bench press', kind: 'strength' as const, sets: [{ a: 1, b: 225, done: true }] }, { id: 'y', name: 'Back squat', kind: 'strength' as const, sets: [{ a: 1, b: 400, done: false }] }] } } };
+  assert.deepEqual(S.levelUps(s, '2026-12-30').filter((u) => u.part === 'chest' || u.part === 'quads'), []);
+  assert.deepEqual(S.levelUps({ ...s, profile: null }, '2026-12-30'), []);
+});
+test('a year of daily logging stays quick', () => {
+  const names = Object.values(S.LIFTS).map((l) => l.name), days: Record<string, never> = {}, weights: Record<string, number> = {};
+  for (let i = 0; i < 365; i++) {
+    const d = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10); weights[d] = 180;
+    (days as Record<string, unknown>)[d] = { title: '', finished: true, rest: false, note: '', progress: {}, exercises: Array.from({ length: 6 }, (_, j) => ({ id: String(j), name: names[(i * 6 + j) % names.length], kind: 'strength', sets: [{ a: 8, b: 100 + i / 4, done: true }] })) };
+  }
+  const t0 = performance.now(); S.levelUps({ ...with_(man(180)), days, weights }, '2026-12-31'); const ms = performance.now() - t0;
+  console.log('levelUps ms', Math.round(ms)); assert.ok(ms < 1500, String(ms));
+});

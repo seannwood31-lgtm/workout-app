@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
-import { Image, Platform, Pressable, Text, View, type GestureResponderEvent } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Platform, Text, View, type GestureResponderEvent } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { dateOf } from './logic';
-import { addPhoto, ownerOf, photoData, photos, removePhoto, type Photo } from './photos';
+import { addPhoto, ownerOf, photos, removePhoto, type Photo } from './photos';
 import { latestMeasures, logWeight, MEASURES, records, strengthChange, weighIns, type MeasureId } from './progress';
 import { ownBests } from './seed';
+import { PhotoGrid, SharePhoto, short, Shot } from './SharePhoto';
 import { useStore } from './store';
-import { Button, C, F, Field, H, num, P, Sheet } from './ui';
+import { levelName, levelUps } from './strength';
+import { Button, C, F, Field, H, num, P, shade, Sheet } from './ui';
 
-const short = (d: string) => dateOf(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
 /** The Progress part of Body. Everything here is private to the person. */
@@ -26,6 +27,8 @@ export function Progress() {
         <Stat big={String(worked)} small={worked === 1 ? 'workout done' : 'workouts done'} />
         <Stat big={change === null ? '–' : `${signed(change)}%`} small="strength, last 30 days" />
       </View>
+
+      <LevelUps />
 
       <View style={{ gap: 12 }}>
         <Top title="Weight" label="Log weight" onPress={() => setSheet('weight')} />
@@ -53,6 +56,35 @@ export function Progress() {
       <Photos />
       {sheet === 'weight' && <WeightSheet onClose={() => setSheet(null)} />}
       {sheet === 'measure' && <MeasureSheet onClose={() => setSheet(null)} />}
+    </View>
+  );
+}
+
+/** When each muscle changed color on the body figure. */
+function LevelUps() {
+  const { s, today } = useStore();
+  const [all, setAll] = useState(false);
+  const ups = useMemo(() => levelUps(s, today), [s, today]);
+  return (
+    <View style={{ gap: 10 }}>
+      <H>Level-ups</H>
+      {!ups.length && <P color={C.soft}>{!s.profile || s.profile.sample ? 'Enter your height and weight on Levels, then log some lifts. Each time a muscle changes color, it shows here.' : 'Each time a muscle moves up a color on your body figure, it shows here.'}</P>}
+      {(all ? ups : ups.slice(0, 5)).map((u) => (
+        <View key={u.part + u.date} accessibilityLabel={`${u.name}, ${u.from === null ? 'first level' : `${levelName(u.from)} to`} ${levelName(u.to)}, ${short(u.date)}`}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderColor: C.line, paddingBottom: 10 }}>
+          <View style={{ flex: 1 }}>
+            <P bold>{u.name}</P>
+            <P size={15} color={C.soft}>{u.from === null ? `First level: ${levelName(u.to)}` : `${levelName(u.from)} to ${levelName(u.to)}`}</P>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: shade(u.from) }} />
+            <Text style={{ fontSize: 16, color: C.soft }}>→</Text>
+            <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: shade(u.to) }} />
+          </View>
+          <View style={{ minWidth: 50, alignItems: 'flex-end' }}><P size={15} bold>{short(u.date)}</P></View>
+        </View>
+      ))}
+      {ups.length > 5 && <Button kind="quiet" label={all ? 'Show fewer' : `Show all ${ups.length}`} onPress={() => setAll(!all)} />}
     </View>
   );
 }
@@ -158,11 +190,13 @@ function MeasureSheet({ onClose }: { onClose: () => void }) {
 }
 
 function Photos() {
-  const { me, today } = useStore();
+  const { me, today, group } = useStore();
   const owner = ownerOf(me);
   const [list, setList] = useState<Photo[]>([]);
   const [open, setOpen] = useState<Photo | null>(null);
   const [sure, setSure] = useState(false);
+  const [share, setShare] = useState<Photo | null>(null);
+  const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { let live = true; photos(owner).then((x) => live && setList(x)); return () => { live = false; }; }, [owner]);
@@ -172,33 +206,21 @@ function Photos() {
   return (
     <View style={{ gap: 12 }}>
       <Top title="Progress photos" label={busy ? 'Adding' : 'Add photo'} onPress={() => { if (!busy) add(); }} />
-      <P size={15} color={C.soft}>Photos stay on this phone{Platform.OS === 'web' ? ', in this browser' : ''}. They aren't sent to your group or saved online, so keep the originals too.</P>
+      <P size={15} color={C.soft}>Photos stay on this phone{Platform.OS === 'web' ? ', in this browser' : ''}. They aren't saved online, so keep the originals too. Your group only sees one if you send it to the chat.</P>
+      {sent && <P bold>Sent to your group chat.</P>}
       {!!error && <P color={C.red} bold>{error}</P>}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {list.map((p) => (
-          <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`Photo from ${short(p.date)}`} onPress={() => { setOpen(p); setSure(false); }} style={{ width: '31.5%', gap: 4 }}>
-            <Shot id={p.id} ratio={3 / 4} /><P size={13} color={C.soft}>{short(p.date)}</P>
-          </Pressable>
-        ))}
-      </View>
+      <PhotoGrid list={list} onPick={(p) => { setOpen(p); setSure(false); }} />
       {open && (
         <Sheet title={short(open.date)} onClose={() => setOpen(null)}>
           <Shot id={open.id} ratio={3 / 4} whole />
+          {group && <Button label="Send to group chat" onPress={() => { setSent(false); setShare(open); setOpen(null); }} />}
           <Button kind="danger" label={sure ? 'Yes, delete it for good' : 'Delete photo'} onPress={async () => {
             if (!sure) return setSure(true);
             await removePhoto(owner, open.id); setOpen(null); setList(await photos(owner));
           }} />
         </Sheet>
       )}
-    </View>
-  );
-}
-function Shot({ id, ratio, whole }: { id: string; ratio: number; whole?: boolean }) {
-  const [uri, setUri] = useState<string | null>(null);
-  useEffect(() => { let live = true; photoData(id).then((x) => live && setUri(x)); return () => { live = false; }; }, [id]);
-  return (
-    <View style={{ width: '100%', aspectRatio: ratio, borderRadius: 10, overflow: 'hidden', backgroundColor: C.fill }}>
-      {uri && <Image source={{ uri }} accessibilityLabel="Progress photo" resizeMode={whole ? 'contain' : 'cover'} style={{ width: '100%', height: '100%' }} />}
+      {share && <SharePhoto first={share} onClose={() => setShare(null)} onSent={() => { setShare(null); setSent(true); }} />}
     </View>
   );
 }

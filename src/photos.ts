@@ -1,4 +1,4 @@
-// Progress photos. They stay on this phone and are never sent anywhere.
+// Progress photos. They stay on this phone unless the person sends one to their group's chat.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';

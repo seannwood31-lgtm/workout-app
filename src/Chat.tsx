@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keyOf, type Member, type Message } from './logic';
+import { SentPhoto, SharePhoto } from './SharePhoto';
 import { useStore } from './store';
-import { Button, C, Field, H, P, Sheet, WIDTH } from './ui';
+import { Button, C, Field, H, Icon, P, Sheet, WIDTH } from './ui';
 import { Problem, useAction } from './useAction';
 
 const MAX = 500;
@@ -34,7 +35,7 @@ export function ChatRow({ chat, members, mine, unread, onPress }: { chat: Messag
       <View style={{ flex: 1 }}>
         <H size={24}>Group chat</H>
         <Text numberOfLines={1} style={{ fontSize: 15, lineHeight: 21, color: C.soft }}>
-          {!last ? 'Say hi to everyone' : last.nudged === mine ? `${who} nudged you: ${last.text}` : `${who}: ${last.text}`}
+          {!last ? 'Say hi to everyone' : last.photo ? `${who} sent a progress pic` : last.nudged === mine ? `${who} nudged you: ${last.text}` : `${who}: ${last.text}`}
         </Text>
       </View>
       {unread > 0 && <Count n={unread} />}
@@ -56,6 +57,8 @@ export function ChatScreen({ title, chat, members, mine, owner, onSend, onRemove
   const pad = useSafeAreaInsets(), area = useFreeArea();
   const [text, setText] = useState('');
   const [picked, setPicked] = useState('');
+  const [sending, setSending] = useState(false);
+  const [view, setView] = useState<Message | null>(null);
   const { busy, error, act } = useAction();
   const list = useRef<ScrollViewInstance>(null), atEnd = useRef(true);
   const last = chat[chat.length - 1]?.at;
@@ -96,10 +99,13 @@ export function ChatScreen({ title, chat, members, mine, owner, onSend, onRemove
                 {newDay && <View style={{ alignItems: 'center', paddingVertical: 6 }}><P size={14} color={C.soft}>{dayOf(m.at)}</P></View>}
                 <View style={{ alignSelf: own ? 'flex-end' : 'flex-start', maxWidth: '84%', gap: 4, alignItems: own ? 'flex-end' : 'flex-start' }}>
                   {!!line && <P size={14} color={C.soft} bold>{line}</P>}
-                  <Pressable disabled={!own && !owner} accessibilityLabel={`${who}: ${m.text}`} accessibilityHint={own || owner ? 'Shows Delete' : undefined} onPress={() => setPicked(picked === m.id ? '' : m.id)}
+                  {m.photo && (
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Progress pic from ${who}`} onPress={() => setView(m)} style={{ width: 210 }}><SentPhoto id={m.id} /></Pressable>
+                  )}
+                  {!!m.text && <Pressable disabled={!own && !owner} accessibilityLabel={`${who}: ${m.text}`} accessibilityHint={own || owner ? 'Shows Delete' : undefined} onPress={() => setPicked(picked === m.id ? '' : m.id)}
                     style={{ borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: forMe ? C.accent : own ? C.main : C.fill }}>
                     <Text style={{ fontSize: 17, lineHeight: 23, color: ink, ...(Platform.OS === 'web' ? { wordBreak: 'break-word' } as object : {}) }}>{m.text}</Text>
-                  </Pressable>
+                  </Pressable>}
                   <P size={13} color={C.soft}>{time(m.at)}</P>
                   {picked === m.id && <Button small kind="danger" disabled={busy} label="Delete message" onPress={() => act(() => onRemove(m))} />}
                 </View>
@@ -110,12 +116,23 @@ export function ChatScreen({ title, chat, members, mine, owner, onSend, onRemove
         <View style={{ borderTopWidth: 1, borderColor: C.line, padding: 12, gap: 8, paddingBottom: 12 + (area ? 0 : pad.bottom) }}>
           <Problem text={error} />
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Send a progress pic" onPress={() => setSending(true)}
+              style={({ pressed }) => ({ width: 46, height: 46, borderRadius: 12, backgroundColor: C.fill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Icon name="photo" color={C.ink} /></Pressable>
             <TextInput accessibilityLabel="Message" placeholder="Message the group" placeholderTextColor="#6d7380" multiline numberOfLines={text.length > 32 || text.includes('\n') ? 3 : 1} maxLength={MAX}
               value={text} onChangeText={setText} style={{ flex: 1, minHeight: 46, borderRadius: 12, backgroundColor: C.fill, paddingHorizontal: 14, paddingVertical: 11, fontSize: 17, lineHeight: 24, color: C.ink }} />
             <Button disabled={busy || !text.trim()} label="Send" onPress={send} />
           </View>
         </View>
       </KeyboardAvoidingView>
+      {sending && <SharePhoto onClose={() => setSending(false)} onSent={() => { atEnd.current = true; setSending(false); }} />}
+      {view && (
+        <Sheet title={view.member === mine ? 'Your progress pic' : `${nameOf(members, view.member)}'s progress pic`} onClose={() => setView(null)}>
+          <SentPhoto id={view.id} whole />
+          {!!view.text && <P>{view.text}</P>}
+          <Problem text={error} />
+          {(view.member === mine || owner) && <Button kind="danger" disabled={busy} label="Delete for everyone" onPress={async () => { if (await act(() => onRemove(view))) setView(null); }} />}
+        </Sheet>
+      )}
     </Modal>
   );
 }

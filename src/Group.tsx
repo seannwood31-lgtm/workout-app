@@ -2,15 +2,18 @@ import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SharedBody } from './Body';
 import { Calendar } from './Calendar';
-import { db, explain, rpc, run } from './cloud';
+import { db, explain, rpc, run, type Sharing } from './cloud';
 import { APP_URL, DEMO } from './config';
 import { addDays, dateOf, goalScore, ME, streak, uid, weekOf, weekStanding, type Commitment, type Crew, type Member, type Post } from './logic';
+import type { Split } from './plan';
 import { ownerOf, removeAllPhotos } from './photos';
 import { ChatRow, ChatScreen, NudgeSheet } from './Chat';
 import { Challenge, Leaderboard, NewChallenge, Wall, type WallActions } from './GroupExtras';
 import { crew as startingCrew, freshState, iAm } from './seed';
 import { useStore } from './store';
+import { sharedLevels, type SharedLevels } from './strength';
 import { inviteCode } from './sync';
 import { Problem, useAction } from './useAction';
 import { Button, C, Choice, F, Field, H, num, P, Sheet, Tick } from './ui';
@@ -59,7 +62,7 @@ function NoGroup() {
       {invite && found ? (
         <View style={{ backgroundColor: C.accent, borderRadius: 16, padding: 16, gap: 12 }}>
           <H>Join {found}?</H>
-          <P>Members will see your workouts and goals. Only you can change them.</P>
+          <P>Members will see your workouts, goals, splits and body levels. Only you can change them.</P>
           <Button disabled={join.busy} label={`Join ${found}`} onPress={() => join.act(async () => { await rpc('join_group', { invite }); setInvite(null); await sync(); })} />
           <Button kind="quiet" label="Not now" onPress={() => setInvite(null)} />
         </View>
@@ -92,7 +95,7 @@ function NoGroup() {
 // ---- The real group ---------------------------------------------------------------------------
 
 function LiveGroup() {
-  const { s, me, group: g, today, sync, offline, invite, setInvite, unread, loadChat } = useStore();
+  const { s, me, group: g, today, sync, offline, invite, setInvite, unread, loadChat, share, setShare } = useStore();
   const [viewing, setViewing] = useState<Member | null>(null);
   const [sheet, setSheet] = useState<'add' | 'challenge' | 'invite' | 'settings' | 'chat' | null>(null);
   const [nudge, setNudge] = useState<{ to: Member; text: string } | null>(null);
@@ -154,6 +157,9 @@ function LiveGroup() {
         <Button label="Add a commitment" onPress={() => setSheet('add')} />
       </Board>
       {viewing && <MemberSheet member={viewing} mine={me!.id} crew={crew} commitments={g!.commitments} onClose={() => setViewing(null)}
+        splits={viewing.id === me!.id ? s.splits : g!.members.find((m) => m.id === viewing.id)?.splits ?? null}
+        levels={viewing.id === me!.id ? sharedLevels(s) : g!.members.find((m) => m.id === viewing.id)?.levels ?? null}
+        sharing={viewing.id === me!.id ? { ...share, set: (what, on) => act(() => setShare(what, on)) } : undefined}
         partner={partner} onPartner={setPartner} error={error} onNudge={() => { setNudge({ to: viewing, text: `Hey ${viewing.name}, just checking in. You've got this today!` }); setViewing(null); }} />}
       {nudge && <NudgeSheet to={nudge.to} start={nudge.text} onClose={() => setNudge(null)} onSend={async (text) => {
         const problem = await say(text, nudge.to.id);
@@ -183,7 +189,7 @@ function InviteSheet({ onClose }: { onClose: () => void }) {
     <Sheet title={`Invite to ${g!.name}`} onClose={onClose}>
       <P>Send this link to your friends. They make an account, then they're in.</P>
       <LinkBox link={link} message={`Join ${g!.name} on S&J Fitness`} />
-      <P size={15} color={C.soft}>Anyone with the link can join and see everyone's workouts and goals, so only send it to people you want in.</P>
+      <P size={15} color={C.soft}>Anyone with the link can join and see everyone's workouts, goals, splits, body levels and the chat, so only send it to people you want in.</P>
       {g!.owner === me!.id && <Button kind="quiet" disabled={busy} label="Make a new link and stop the old one" onPress={() => act(async () => { await rpc('new_invite'); await sync(); })} />}
       <Problem text={error} />
     </Sheet>
@@ -415,9 +421,11 @@ function Board({ name, crew, members, mine, commitments: agreed, posts, wall, ow
 }
 
 /** One person's page: today, this week, then their calendar. children shows only for someone who hasn't joined. */
-function MemberSheet({ member: m, mine, crew, commitments, onClose, children, partner, onPartner, onNudge, error = '' }: {
+function MemberSheet({ member: m, mine, crew, commitments, onClose, children, partner, onPartner, onNudge, splits, levels, sharing, error = '' }: {
   member: Member; mine: string; crew: Crew; commitments: Commitment[]; onClose: () => void; children?: ReactNode;
   partner?: string; onPartner?: (id: string | null) => void; onNudge?: () => void; error?: string;
+  /** null when they keep them private. Left out in the preview. */
+  splits?: Split[] | null; levels?: SharedLevels | null; sharing?: Sharing & { set: (what: keyof Sharing, on: boolean) => void };
 }) {
   const { today } = useStore();
   const log = crew.logs[m.id];
@@ -461,8 +469,55 @@ function MemberSheet({ member: m, mine, crew, commitments, onClose, children, pa
           })}
         </View>
       )}
+      {levels !== undefined && (
+        <View style={{ gap: 10 }}>
+          <H size={22}>Body levels</H>
+          {levels === null ? <P color={C.soft}>{m.name} keeps their body levels private.</P>
+            : !Object.keys(levels.parts).length ? <P color={C.soft}>{sharing ? 'Nothing rated yet. Enter your height and weight on the Body tab, then log some lifts.' : `${m.name} has no levels yet. They show up once ${m.name} logs some lifts.`}</P>
+              : <SharedBody of={levels} />}
+          {sharing && <P size={15} color={C.soft}>{sharing.levels ? 'Your group sees this figure and your levels, never your height, weight or measurements.' : 'Hidden from your group.'}</P>}
+          {sharing && <Button kind="quiet" label={sharing.levels ? 'Hide my levels from the group' : 'Show my levels to the group'} onPress={() => sharing.set('levels', !sharing.levels)} />}
+        </View>
+      )}
+      {splits !== undefined && (
+        <View style={{ gap: 10 }}>
+          <H size={22}>Splits</H>
+          {splits === null ? <P color={C.soft}>{m.name} keeps their splits private.</P>
+            : !splits.length ? <P color={C.soft}>{sharing ? 'You have no splits yet. Make one on the Lifts tab.' : `${m.name} hasn't made a split yet.`}</P>
+              : splits.map((x) => <SplitView key={x.id} split={x} />)}
+          {sharing && <Button kind="quiet" label={sharing.splits ? 'Hide my splits from the group' : 'Show my splits to the group'} onPress={() => sharing.set('splits', !sharing.splits)} />}
+        </View>
+      )}
       <Calendar log={log} />
     </Sheet>
+  );
+}
+/** A split that can only be read. Tap a day for its exercises. */
+function SplitView({ split }: { split: Split }) {
+  const [open, setOpen] = useState('');
+  return (
+    <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: 16, overflow: 'hidden' }}>
+      <View style={{ backgroundColor: C.fill, paddingHorizontal: 16, minHeight: 50, justifyContent: 'center' }}><P size={18} bold>{split.name || 'Split'}</P></View>
+      {!split.days.length && <View style={{ padding: 16 }}><P color={C.soft}>No days yet.</P></View>}
+      {split.days.map((d) => (
+        <View key={d.id} style={{ paddingHorizontal: 16, borderTopWidth: 1, borderColor: C.line }}>
+          <Pressable accessibilityRole="button" aria-expanded={open === d.id} onPress={() => setOpen(open === d.id ? '' : d.id)} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 54, gap: 10 }}>
+            <View style={{ flex: 1 }}><P bold>{d.name || 'Day'}</P></View>
+            <P size={15} color={C.soft}>{d.moves.length} {d.moves.length === 1 ? 'exercise' : 'exercises'}</P>
+            <Text style={{ fontSize: 22, color: C.soft }}>{open === d.id ? '–' : '+'}</Text>
+          </Pressable>
+          {open === d.id && (
+            <View style={{ gap: 8, paddingBottom: 14 }}>
+              {d.moves.map((x, i) => (
+                <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+                  <View style={{ flexShrink: 1 }}><P>{x.name}</P></View><P color={C.soft}>{x.sets} × {x.reps}</P>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      ))}
+    </View>
   );
 }
 const Badge = ({ name, i }: { name: string; i: number }) => (

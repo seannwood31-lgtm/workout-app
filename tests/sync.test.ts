@@ -52,3 +52,19 @@ test('splits are private, and an unsent split is not lost', () => {
   assert.deepEqual(Y.merge(b, r, ['private']).splits, [split]);
   assert.deepEqual(Y.merge(b, r, []).splits, []);
 });
+
+test('shared levels carry levels and nothing they came from', () => {
+  const v = Y.readLevels({ figure: 'female', parts: { chest: 2, nope: 3, back: 'x' }, weightLb: 150 });
+  assert.deepEqual(v, { figure: 'female', parts: { chest: 2 } });
+  assert.deepEqual(Y.readLevels({}), { figure: 'male', parts: {} });
+});
+
+test('shared splits read the same on both sides, and bad ones are made safe', () => {
+  const mine = [{ id: 'a', name: 'PPL', days: [{ id: 'd', name: 'Push', parts: ['chest'], version: 1, moves: [{ name: 'Bench press', sets: 4, reps: 8, part: 'chest' }] }] }];
+  // The database hands keys back in its own order.
+  const back = [{ days: [{ moves: [{ part: 'chest', reps: 8, name: 'Bench press', sets: 4 }], name: 'Push', parts: ['chest'], id: 'd', version: 1 }], name: 'PPL', id: 'a' }];
+  assert.equal(JSON.stringify(Y.readSplits(mine)), JSON.stringify(Y.readSplits(back)));
+  assert.deepEqual(Y.readSplits(mine), mine);
+  assert.deepEqual(Y.readSplits('x'), []);
+  assert.deepEqual(Y.readSplits([{ days: [{ moves: [{ sets: 'lots' }] }] }])[0].days[0].moves, [{ name: 'Exercise', sets: 0, reps: 0 }]);
+});

@@ -3,14 +3,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DEMO, SUPABASE_KEY, SUPABASE_URL } from './config';
 import { addDays, type CheckIn, type Commitment, type Day, type Log, type Message, type Post, type State } from './logic';
-import { privateData, readDay, readGoals, sharedDay, type PrivateData, type Remote } from './sync';
+import type { Split } from './plan';
+import type { SharedLevels } from './strength';
+import { privateData, readDay, readGoals, readLevels, readSplits, sharedDay, type PrivateData, type Remote } from './sync';
 
 export const db: SupabaseClient | null = DEMO ? null : createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
 });
 export type Group = {
   id: string; name: string; code: string; owner: string;
-  members: { id: string; name: string; partner?: string }[];
+  /** splits or levels is null for someone who keeps theirs private. */
+  members: { id: string; name: string; partner?: string; splits: Split[] | null; levels: SharedLevels | null }[];
   commitments: Commitment[];
   checkIns: CheckIn[];
   posts: Post[];
@@ -18,6 +21,8 @@ export type Group = {
   chat: Message[];
   logs: Record<string, Log>;
 };
+/** What group mates can see besides the log. */
+export type Sharing = { splits: boolean; levels: boolean };
 const must = <T>(r: { data: T; error: { message: string } | null }): T => {
   if (r.error) throw r.error;
   return r.data;
@@ -33,15 +38,17 @@ async function pages<T>(fetch: (from: number, to: number) => PromiseLike<{ data:
   }
 }
 
-export async function pullMine(id: string): Promise<Remote & { name: string | null }> {
+export async function pullMine(id: string): Promise<Remote & { name: string | null; share: Sharing; copy: { splits: Split[]; levels: SharedLevels } }> {
   const [person, priv, days] = await Promise.all([
-    db!.from('people').select('name, goals').eq('id', id).maybeSingle().then(must),
+    db!.from('people').select('name, goals, splits, share_splits, levels, share_levels').eq('id', id).maybeSingle().then(must),
     db!.from('private_details').select('data').eq('id', id).maybeSingle().then(must),
     pages<{ date: string; data: unknown }>((a, b) => db!.from('days').select('date, data').eq('user_id', id).order('date').range(a, b)),
   ]);
   const p = priv?.data as Partial<PrivateData> | undefined;
   return {
     name: person?.name ?? null,
+    share: { splits: person?.share_splits !== false, levels: person?.share_levels !== false },
+    copy: { splits: readSplits(person?.splits), levels: readLevels(person?.levels) },
     // A new account's row starts with an empty list, before this phone has sent its goals.
     goals: person && (person.goals as unknown[]).length ? readGoals(person.goals) : null,
     days: Object.fromEntries(days.map((d) => [d.date, readDay(d.data)])),
@@ -59,15 +66,27 @@ export async function push(id: string, s: State, keys: string[]) {
 }
 
 export async function pullChat(group: string): Promise<Message[]> {
-  const rows = must(await db!.from('messages').select('id, user_id, nudged, text, created_at').eq('group_id', group).order('created_at', { ascending: false }).limit(200)) ?? [];
-  return rows.reverse().map((m) => ({ id: m.id, member: m.user_id, text: m.text, at: m.created_at, ...(m.nudged ? { nudged: m.nudged } : {}) }));
+  const rows = must(await db!.from('messages').select('id, user_id, nudged, text, photo, created_at').eq('group_id', group).order('created_at', { ascending: false }).limit(200)) ?? [];
+  return rows.reverse().map((m) => ({ id: m.id, member: m.user_id, text: m.text, at: m.created_at, ...(m.nudged ? { nudged: m.nudged } : {}), ...(m.photo ? { photo: true as const } : {}) }));
+}
+/** Photos already opened, so the chat doesn't fetch them again. Never saved on the phone. */
+const opened = new Map<string, string>();
+export const forgetPhotos = () => opened.clear();
+export async function pullPhoto(message: string): Promise<string | null> {
+  const had = opened.get(message);
+  if (had) return had;
+  const row = must(await db!.from('message_photos').select('data').eq('message_id', message).maybeSingle());
+  // It came from someone else's phone, so only a plain photo is shown.
+  if (!row || !String(row.data).startsWith('data:image/jpeg;base64,')) return null;
+  opened.set(message, row.data);
+  return row.data;
 }
 
 export async function pullGroup(today: string): Promise<Group | null> {
   const g = must(await db!.from('groups').select('id, name, code, owner').maybeSingle());
   if (!g) return null;
   const since = addDays(today, -92);
-  const members = must(await db!.from('group_members').select('user_id, people(name, goals, partner)').eq('group_id', g.id).order('joined_at')) ?? [];
+  const members = must(await db!.from('group_members').select('user_id, people(name, goals, partner, splits, share_splits, levels, share_levels)').eq('group_id', g.id).order('joined_at')) ?? [];
   const ids = members.map((m) => m.user_id as string);
   const [commitments, checks, days, posts, chat] = await Promise.all([
     db!.from('commitments').select('id, name, per_week, source, created_by, starts, days').eq('group_id', g.id).order('created_at').then(must),
@@ -80,9 +99,9 @@ export async function pullGroup(today: string): Promise<Group | null> {
   ]);
   const logs: Record<string, Log> = {}, list: Group['members'] = [];
   for (const m of members) {
-    const p = m.people as unknown as { name: string; goals: unknown; partner: string | null } | null;
+    const p = m.people as unknown as { name: string; goals: unknown; partner: string | null; splits: unknown; share_splits: boolean; levels: unknown; share_levels: boolean } | null;
     if (!p) continue;
-    list.push({ id: m.user_id, name: p.name, ...(p.partner && ids.includes(p.partner) ? { partner: p.partner } : {}) });
+    list.push({ id: m.user_id, name: p.name, splits: p.share_splits ? readSplits(p.splits) : null, levels: p.share_levels ? readLevels(p.levels) : null, ...(p.partner && ids.includes(p.partner) ? { partner: p.partner } : {}) });
     logs[m.user_id] = { goals: readGoals(p.goals), days: {} as Record<string, Day> };
   }
   for (const d of days) if (logs[d.user_id]) logs[d.user_id].days[d.date] = readDay(d.data);
@@ -109,6 +128,10 @@ export const explain = (e: unknown): string => {
   if (m.includes('invite not found')) return 'That invite no longer works. Ask your friend for a new link.';
   if (m.includes('already in a group')) return 'You can be in one group at a time. Leave your group first.';
   if (m.includes('group is full')) return 'That group is full. It already has 30 people.';
+  if (m.includes('adults only')) return 'You need to be 18 or older to send progress pics.';
+  if (m.includes('birth date needed')) return 'Close this and try again. We need your birth date first.';
+  if (m.includes('no group')) return "You're not in a group anymore.";
+  if (m.includes('message_photos_data')) return 'That photo is too big. Try another one.';
   if (m.includes('rate limit') || m.includes('too many')) return 'Too many tries. Wait a few minutes and try again.';
   return 'Something went wrong. Try again.';
 };

@@ -4,7 +4,7 @@ import type { Food, FoodGoals } from './food.ts';
 import type { Split } from './plan.ts';
 import type { Measures } from './progress.ts';
 import type { About } from './onboarding.ts';
-import type { Best, Profile } from './strength.ts';
+import { PARTS, type Best, type Profile, type SharedLevels } from './strength.ts';
 
 /** Only you can read these; the group never sees them. */
 export type PrivateData = {
@@ -101,6 +101,28 @@ export const readGoals = (x: unknown): Goal[] =>
       ...(g.kind === 'scripture' || g.kind === 'prayer' || g.kind === 'food' || g.kind === 'journal' ? { kind: g.kind } : {}),
     };
   });
+/** Splits as group mates see them. Also used on your own, so the two can be compared. */
+export const readSplits = (x: unknown): Split[] =>
+  list(x).slice(0, 30).map((y, i) => {
+    const s = obj(y);
+    return {
+      id: str(s.id) || String(i), name: str(s.name),
+      days: list(s.days).slice(0, 14).map((z, j) => {
+        const d = obj(z);
+        return {
+          id: str(d.id) || String(j), name: str(d.name), version: numb(d.version), parts: list(d.parts).slice(0, 20).map((p) => str(p)).filter(Boolean),
+          moves: list(d.moves).slice(0, 40).map((m) => { const q = obj(m); return { name: str(q.name) || 'Exercise', sets: numb(q.sets), reps: numb(q.reps), ...(str(q.part) ? { part: str(q.part) } : {}) }; }),
+        };
+      }),
+    };
+  });
+export const readLevels = (x: unknown): SharedLevels => {
+  const v = obj(x), parts = obj(v.parts);
+  return {
+    figure: v.figure === 'female' ? 'female' : 'male',
+    parts: Object.fromEntries(PARTS.flatMap((p) => { const n = parts[p.id]; return typeof n === 'number' && Number.isInteger(n) && n >= -1 && n <= 4 ? [[p.id, n]] : []; })),
+  };
+};
 /** Accepts a whole invite link or just its code. */
 export const inviteCode = (text: string): string | null => {
   const t = text.trim();
