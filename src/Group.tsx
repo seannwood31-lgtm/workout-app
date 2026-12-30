@@ -6,6 +6,7 @@ import { Calendar } from './Calendar';
 import { db, explain, rpc, run } from './cloud';
 import { APP_URL, DEMO } from './config';
 import { addDays, dateOf, goalScore, ME, streak, uid, weekOf, weekStanding, type Commitment, type Crew, type Member } from './logic';
+import { ownerOf, removeAllPhotos } from './photos';
 import { crew as startingCrew, freshState, iAm } from './seed';
 import { useStore } from './store';
 import { inviteCode } from './sync';
@@ -74,7 +75,7 @@ function Account() {
       <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete={mode === 'new' ? 'new-password' : 'current-password'} onSubmitEditing={go} />
       <Problem text={error} />
       <Button disabled={busy} label={busy ? 'One moment' : mode === 'new' ? 'Make account' : 'Sign in'} onPress={go} />
-      <P size={14} color={C.soft}>Your group sees your workouts and goals. Your notes, height, weight and body levels stay private.</P>
+      <P size={14} color={C.soft}>Your group sees your workouts and goals. Your food, prayers, notes, photos, weight and body levels stay private.</P>
     </Page>
   );
 }
@@ -242,7 +243,7 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
       })} />
       <Button kind="quiet" disabled={busy} label="Sign out" onPress={() => act(signOut)} />
       <Button kind="danger" label="Delete my account" onPress={() => setSure({
-        text: 'This deletes your account and every workout and goal in it, here and online. It can\'t be undone.', label: 'Delete everything', go: deleteAccount,
+        text: 'This deletes your account and everything in it, here and online, including progress photos on this phone. It can\'t be undone.', label: 'Delete everything', go: deleteAccount,
       })} />
     </Sheet>
   );
@@ -285,8 +286,8 @@ function DemoGroup() {
       )}
       {clearing && (
         <Sheet title="Start over?" onClose={() => setClearing(false)}>
-          <P>This deletes every workout, goal and group entry on this phone, including anything you added.</P>
-          <Button label="Delete and start fresh" onPress={() => { update(() => ({ ...freshState(today), members: startingCrew() })); setClearing(false); }} />
+          <P>This deletes every workout, goal, photo and group entry on this phone, including anything you added.</P>
+          <Button label="Delete and start fresh" onPress={() => { removeAllPhotos(ownerOf(null)).catch(() => {}); update(() => ({ ...freshState(today), members: startingCrew() })); setClearing(false); }} />
         </Sheet>
       )}
     </>

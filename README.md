@@ -15,8 +15,8 @@ Scan the QR code with the Camera app on an iPhone that has [Expo Go](https://exp
 
 ## What's in it
 
-- **Today**: plan any day, tick off sets, track daily goals, log calories and protein.
-- **Body**: tap a muscle for its best exercises and your level, from Beginner to Elite.
+- **Today**: a verse and prayer, your daily habits and Discipline Score, the day's workout, calories and protein.
+- **Body**: tap a muscle for its best exercises and your level, from Beginner to Elite. Track weight, measurements, records and photos, and look up any exercise.
 - **Calendar**: what you did each day and whether you met your goals.
 - **Group**: invite friends with a link, see each other's workouts and goals, and keep weekly commitments. Each person can change only their own.
 - **Lifts**: get a workout for any body part, set for your level, design your own split with the plus button, and lay it out over a whole month.

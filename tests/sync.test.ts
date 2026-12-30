@@ -20,7 +20,7 @@ test('only what changed is sent, and notes go to the private part', () => {
 });
 test('the server wins except for unsent changes', () => {
   const s = { ...base(), days: { '2026-12-01': day('mine'), '2026-12-02': day('mine', 'n') } };
-  const r = remote({ days: { '2026-12-01': day('theirs'), '2026-12-02': day('theirs'), '2026-12-03': day('new') }, priv: { profile: null, bests: {}, splits: [], food: {}, foodGoals: null, prayers: {}, notes: { '2026-12-03': 'hello' } } });
+  const r = remote({ days: { '2026-12-01': day('theirs'), '2026-12-02': day('theirs'), '2026-12-03': day('new') }, priv: { profile: null, bests: {}, splits: [], food: {}, foodGoals: null, prayers: {}, weights: {}, measures: {}, notes: { '2026-12-03': 'hello' } } });
   const m = Y.merge(s, r, ['day:2026-12-02', 'private']);
   assert.deepEqual(Object.values(m.days).map((d) => d.title).sort(), ['mine', 'new', 'theirs']);
   assert.equal(m.days['2026-12-02'].note, 'n');
@@ -29,7 +29,7 @@ test('the server wins except for unsent changes', () => {
 test('first sign-in uploads only what the account lacks', () => {
   const s = { ...base(), days: { '2026-12-01': day('a'), '2026-12-02': day('b') } };
   assert.deepEqual(Y.firstUpload(s, remote()), ['goals', 'private', 'day:2026-12-01', 'day:2026-12-02']);
-  assert.deepEqual(Y.firstUpload(s, remote({ goals: s.goals, days: { '2026-12-01': day('x') }, priv: { profile: null, bests: {}, splits: [], food: {}, foodGoals: null, prayers: {}, notes: {} } })), ['day:2026-12-02']);
+  assert.deepEqual(Y.firstUpload(s, remote({ goals: s.goals, days: { '2026-12-01': day('x') }, priv: { profile: null, bests: {}, splits: [], food: {}, foodGoals: null, prayers: {}, weights: {}, measures: {}, notes: {} } })), ['day:2026-12-02']);
 });
 test('bad rows from other phones cannot break the app', () => {
   for (const x of [null, 5, 'x', [], { exercises: 'no', progress: [] }, { exercises: [null, { sets: [null, { a: 'x' }] }], progress: { g: 'NaN' } }]) {
@@ -48,7 +48,7 @@ test('splits are private, and an unsent split is not lost', () => {
   const a = base(), split = { id: 's', name: 'Mine', days: [] }, b = { ...a, splits: [split] };
   assert.deepEqual(Y.changes(a, b), ['private']);
   assert.deepEqual(Y.privateData(b).splits, [split]);
-  const r = remote({ priv: { profile: null, bests: {}, splits: [], food: {}, foodGoals: null, prayers: {}, notes: {} } });
+  const r = remote({ priv: { profile: null, bests: {}, splits: [], food: {}, foodGoals: null, prayers: {}, weights: {}, measures: {}, notes: {} } });
   assert.deepEqual(Y.merge(b, r, ['private']).splits, [split]);
   assert.deepEqual(Y.merge(b, r, []).splits, []);
 });

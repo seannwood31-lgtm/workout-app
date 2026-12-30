@@ -29,6 +29,8 @@ export const freshState = (today: string): State => ({
   food: {},
   foodGoals: null,
   prayers: {},
+  weights: {},
+  measures: {},
 });
 
 /** Who the shared preview lists. Joey and Eli show nothing until they really join, rather than made-up workouts. */
@@ -43,11 +45,16 @@ export const iAm = (s: State, id: string): State => {
   return me && them ? { ...s, members: s.members.map((m) => (m.id === ME ? { ...m, name: them.name } : m.id === id ? { ...m, name: me.name } : m)) } : s;
 };
 
+const SAMPLE_BESTS: State['bests'] = { bench: { weight: 225, reps: 1 }, curl: { weight: 115, reps: 4 }, crunch: { weight: 60, reps: 12 }, thrust: { weight: 225, reps: 8 } };
+/** The person's own bests, without the example ones that come with the example height and weight. */
+export const ownBests = (s: State): State['bests'] => (!s.profile?.sample ? s.bests
+  : Object.fromEntries(Object.entries(s.bests).filter(([id, b]) => SAMPLE_BESTS[id]?.weight !== b.weight || SAMPLE_BESTS[id].reps !== b.reps)));
+
 /** Example bests for the shared preview. The calendar starts empty. */
 export const sampleState = (today: string): State => {
   const s = freshState(today);
   s.profile = { sex: 'male', heightIn: 70, weightLb: 180, sample: true };
-  s.bests = { bench: { weight: 225, reps: 1 }, curl: { weight: 115, reps: 4 }, crunch: { weight: 60, reps: 12 }, thrust: { weight: 225, reps: 8 } };
+  s.bests = { ...SAMPLE_BESTS };
 
   s.groupName = 'Lift crew';
   s.members = crew();

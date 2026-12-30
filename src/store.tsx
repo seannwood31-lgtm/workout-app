@@ -4,6 +4,7 @@ import { AppState, Platform } from 'react-native';
 import { db, explain, pullGroup, pullMine, push, rpc, type Group } from './cloud';
 import { DEMO } from './config';
 import { emptyDay, keyOf, missingHabits, uid, type Day, type State } from './logic';
+import { ownerOf, removeAllPhotos } from './photos';
 import { dropOldHistory, freshState, sampleState, withCrew } from './seed';
 import { isTheme, type ThemeId } from './themes';
 import { setColors } from './ui';
@@ -43,6 +44,7 @@ export const useStore = () => useContext(StoreContext)!;
 /** Fills in what a save from an older version of the app doesn't have. */
 const upgrade = (old: State, today: string): State => {
   const s = { ...old, splits: old.splits ?? [], food: old.food ?? {}, foodGoals: old.foodGoals ?? null, prayers: old.prayers ?? {},
+    weights: old.weights ?? {}, measures: old.measures ?? {},
     // The daily discipline list arrived with prayers.
     goals: old.prayers ? old.goals : [...old.goals, ...missingHabits(old.goals, today).map((h) => ({ ...h, id: uid(), from: today }))],
   };
@@ -193,6 +195,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const deleteAccount: Ctx['deleteAccount'] = async () => {
     try { await rpc('delete_account'); } catch (e) { return explain(e); }
     await db!.auth.signOut({ scope: 'local' }).catch(() => {});
+    await removeAllPhotos(ownerOf(me)).catch(() => {});
     forget();
     return '';
   };

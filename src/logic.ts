@@ -1,6 +1,7 @@
 // Pure rules for days, goals and group commitments. No React in here, so it can be tested alone.
 import type { Food, FoodGoals } from './food.ts';
 import type { Split } from './plan.ts';
+import type { Measures } from './progress.ts';
 import type { Best, Profile } from './strength.ts';
 
 export type Kind = 'strength' | 'cardio';
@@ -69,6 +70,9 @@ export type State = {
   foodGoals: FoodGoals | null;
   /** Prayers and thoughts, by date. Private to you. */
   prayers: Record<string, string>;
+  /** Weigh-ins in lb and measurements in inches, by date. Private to you. */
+  weights: Record<string, number>;
+  measures: Record<string, Measures>;
 };
 
 export const ME = 'me';

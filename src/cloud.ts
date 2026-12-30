@@ -42,7 +42,7 @@ export async function pullMine(id: string): Promise<Remote & { name: string | nu
     // A new account's row starts with an empty list, before this phone has sent its goals.
     goals: person && (person.goals as unknown[]).length ? readGoals(person.goals) : null,
     days: Object.fromEntries(days.map((d) => [d.date, readDay(d.data)])),
-    priv: p ? { profile: p.profile ?? null, bests: p.bests ?? {}, notes: p.notes ?? {}, splits: p.splits ?? [], food: p.food ?? {}, foodGoals: p.foodGoals ?? null, prayers: p.prayers ?? {} } : null,
+    priv: p ? { profile: p.profile ?? null, bests: p.bests ?? {}, notes: p.notes ?? {}, splits: p.splits ?? [], food: p.food ?? {}, foodGoals: p.foodGoals ?? null, prayers: p.prayers ?? {}, weights: p.weights ?? {}, measures: p.measures ?? {} } : null,
   };
 }
 

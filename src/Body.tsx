@@ -2,7 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import Figure, { type Slug } from 'react-native-body-highlighter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Library } from './Library';
 import { uid } from './logic';
+import { logWeight } from './progress';
+import { Progress } from './ProgressTab';
+import { ownBests } from './seed';
 import { useStore } from './store';
 import { BEATS, levelName, LEVELS, LIFTS, PARTS, partRating, rate, suggestWeight, type Move, type Part } from './strength';
 import { mix, shades } from './themes';
@@ -20,6 +24,7 @@ export function Body() {
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState<Part | null>(null);
   const [editing, setEditing] = useState(false);
+  const [view, setView] = useState<'levels' | 'progress' | 'library'>('levels');
   const p = s.profile;
   const levels = new Map(PARTS.map((x) => [x.id, partRating(s, x)?.level]));
   const plain = PLAIN.map((slug) => ({ slug, styles: { fill: '#eceef2', stroke: C.white, strokeWidth: 3 } }));
@@ -45,34 +50,43 @@ export function Body() {
         <Button small kind={p && !p.sample ? 'quiet' : 'main'} label={p && !p.sample ? 'Edit' : 'Enter yours'} onPress={() => setEditing(true)} />
       </View>
 
-      <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 14 }}>
-        <Figure side="front" {...figure} />
-        <Figure side="back" {...figure} />
+      <View style={{ paddingHorizontal: 20, marginTop: 14 }}>
+        <Choice options={[['levels', 'Levels'], ['progress', 'Progress'], ['library', 'Exercises']]} value={view} onChange={setView} />
       </View>
-      <View style={{ paddingHorizontal: 20, marginTop: 10, gap: 6 }}>
-        <View style={{ flexDirection: 'row', gap: 3 }}>
-          {LEVELS.map((l, i) => (
-            <View key={l} style={{ flex: 1, gap: 4 }}>
-              <View style={{ height: 12, backgroundColor: shades(C.main)[i], borderRadius: 3 }} />
-              <Text numberOfLines={1} style={{ fontSize: 13, color: C.soft, textAlign: 'center' }}>{SHORT[i]}</Text>
+      {view === 'progress' && <Progress />}
+      {view === 'library' && <Library />}
+      {view === 'levels' && (
+        <>
+          <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 14 }}>
+            <Figure side="front" {...figure} />
+            <Figure side="back" {...figure} />
+          </View>
+          <View style={{ paddingHorizontal: 20, marginTop: 10, gap: 6 }}>
+            <View style={{ flexDirection: 'row', gap: 3 }}>
+              {LEVELS.map((l, i) => (
+                <View key={l} style={{ flex: 1, gap: 4 }}>
+                  <View style={{ height: 12, backgroundColor: shades(C.main)[i], borderRadius: 3 }} />
+                  <Text numberOfLines={1} style={{ fontSize: 13, color: C.soft, textAlign: 'center' }}>{SHORT[i]}</Text>
+                </View>
+              ))}
             </View>
-          ))}
-        </View>
-        <P size={14} color={C.soft}>Tap a muscle for its best exercises and your level. Gray means no lift logged yet.</P>
-      </View>
+            <P size={14} color={C.soft}>Tap a muscle for its best exercises and your level. Gray means no lift logged yet.</P>
+          </View>
 
-      <View style={{ backgroundColor: C.fill, marginTop: 18, padding: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {PARTS.map((x) => {
-          const l = levels.get(x.id);
-          return (
-            <Pressable key={x.id} accessibilityRole="button" onPress={() => setOpen(x)}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.white, borderRadius: 12, paddingHorizontal: 12, minHeight: 56, flexBasis: '47%', flexGrow: 1 }}>
-              <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: shade(l) }} />
-              <View style={{ flex: 1 }}><P bold size={15}>{x.name}</P><P size={14} color={C.soft}>{l === undefined ? 'Not rated' : levelName(l)}</P></View>
-            </Pressable>
-          );
-        })}
-      </View>
+          <View style={{ backgroundColor: C.fill, marginTop: 18, padding: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {PARTS.map((x) => {
+              const l = levels.get(x.id);
+              return (
+                <Pressable key={x.id} accessibilityRole="button" onPress={() => setOpen(x)}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.white, borderRadius: 12, paddingHorizontal: 12, minHeight: 56, flexBasis: '47%', flexGrow: 1 }}>
+                  <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: shade(l) }} />
+                  <View style={{ flex: 1 }}><P bold size={15}>{x.name}</P><P size={14} color={C.soft}>{l === undefined ? 'Not rated' : levelName(l)}</P></View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      )}
       {open && <PartSheet part={open} onClose={() => setOpen(null)} onProfile={() => { setOpen(null); setEditing(true); }} />}
       {editing && <ProfileSheet onClose={() => setEditing(false)} />}
     </ScrollView>
@@ -166,7 +180,7 @@ function LiftRating({ id }: { id: string }) {
 const Light = ({ children }: { children: ReactNode }) => <View style={{ flex: 1, backgroundColor: C.white, borderRadius: 12, padding: 8 }}>{children}</View>;
 
 function ProfileSheet({ onClose }: { onClose: () => void }) {
-  const { s, update } = useStore();
+  const { s, today, update } = useStore();
   const p = s.profile && !s.profile.sample ? s.profile : null;
   const [sex, setSex] = useState<'male' | 'female'>(p?.sex ?? s.profile?.sex ?? 'male');
   const [ft, setFt] = useState(p ? String(Math.floor(p.heightIn / 12)) : '');
@@ -177,7 +191,7 @@ function ProfileSheet({ onClose }: { onClose: () => void }) {
     const f = num(ft), i = inch.trim() ? num(inch) : 0, w = num(lb);
     if (!f || i === null || i >= 12 || f * 12 + i < 48 || f * 12 + i > 90) return setError('Check your height, for example 5 ft 10 in.');
     if (!w || w < 70 || w > 600) return setError('Check your weight. It should be in pounds.');
-    update((o) => ({ ...o, profile: { sex, heightIn: f * 12 + i, weightLb: w } }));
+    update((o) => logWeight({ ...o, bests: ownBests(o), profile: { sex, heightIn: f * 12 + i, weightLb: w } }, today, w));
     onClose();
   };
   return (
