@@ -16,6 +16,13 @@
       html, body { height: 100%; }
       body { overflow: hidden; margin: 0; }
       #root { display: flex; height: 100%; flex: 1; }
+      /* Netlify's free plan puts its badge in the bottom right corner. On phones that would cover the
+         Group and Lifts tabs, so the app and its sheets end just above it whenever it is there. */
+      @media (max-width: 900px) {
+        body:has(> #nl-badge-frame) { --badge: max(0px, calc(64px - env(safe-area-inset-bottom, 0px))); }
+        body:has(> #nl-badge-frame) #root { height: calc(100% - var(--badge)); }
+        body:has(> #nl-badge-frame) [aria-modal="true"] { bottom: var(--badge); }
+      }
     </style>
   </head>
   <body>

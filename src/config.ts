@@ -3,6 +3,6 @@
 export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'https://byadlysmbwmqmfuaujtv.supabase.co';
 export const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY ?? 'sb_publishable_L3AWliJTnzf4M8lllg6csg_3c-i6YoH';
 /** Where the web version lives. Invite links point here. */
-export const APP_URL = process.env.EXPO_PUBLIC_APP_URL ?? 'https://seannwood31-lgtm.github.io/workout-app';
+export const APP_URL = process.env.EXPO_PUBLIC_APP_URL ?? 'https://workout-app-0nuc.netlify.app';
 /** The shared preview can't reach the database, so it runs on sample data. */
 export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';
