@@ -46,7 +46,8 @@ export const Tick = ({ color = C.onMain, size = 18 }) => (
   <Svg width={size} height={size} viewBox="0 0 20 20"><Path d="M4 10.5l4 4 8-9" stroke={color} strokeWidth={3} fill="none" strokeLinecap="round" strokeLinejoin="round" /></Svg>
 );
 const icons = {
-  today: 'M2 12h3M19 12h3M5 7v10M8 5v14M16 5v14M19 7v10M8 12h8',
+  today: 'M12 3a9 9 0 100 18 9 9 0 000-18zM8 12.5l3 3 5-6',
+  lifts: 'M2 12h3M19 12h3M5 7v10M8 5v14M16 5v14M19 7v10M8 12h8',
   body: 'M12 7a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM4 10l5-1h6l5 1M9 9v13M15 9v13M9 15h6',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   group: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 010 6.5M18 14.5c2.2.8 3.5 2.7 3.5 5.5',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as L from '../src/logic.ts';
-import { freshState, sampleState } from '../src/seed.ts';
+import { dropOldHistory, freshState, oldHistory, sampleState } from '../src/seed.ts';
 
 const base = () => { const s = freshState('2026-12-01'); s.goals.push({ id: 'w', name: 'Water', target: 8, unit: 'cups', step: 1, from: '2026-12-10' }); return s; };
 const day = (over: Partial<L.Day>): L.Day => ({ ...L.emptyDay(), ...over });
@@ -52,6 +52,21 @@ test('sample data works on every weekday', () => {
   for (let i = 0; i < 7; i++) {
     const t = L.addDays('2026-12-28', i), s = sampleState(t);
     assert.ok(s.checkIns.every((x) => x.date <= t));
-    assert.ok(L.pastWorkouts(s, t).length === 4);
+    assert.deepEqual(s.days, {});
+    assert.equal(L.streak(s, t), 0);
   }
+});
+test('the old made-up history goes, and anything the person logged stays', () => {
+  const made = '2026-12-20', today = '2026-12-30', old = { ...sampleState(L.addDays(made, -35)), days: oldHistory(made) };
+  const clean = dropOldHistory(old, today);
+  assert.deepEqual(clean.days, {});
+  assert.ok(clean.goals.length === 3 && clean.goals.every((g) => g.from === today));
+  const mine = { ...old, days: oldHistory(made) };
+  mine.days['2026-12-20'] = { ...mine.days['2026-12-20'], note: 'my own note' };
+  mine.days['2026-12-25'] = day({ title: 'My legs', finished: true });
+  const kept = dropOldHistory(mine, today);
+  assert.deepEqual(kept.days, { '2026-12-20': mine.days['2026-12-20'], '2026-12-25': mine.days['2026-12-25'] });
+  assert.ok(kept.goals.every((g) => g.from === '2026-12-20'));
+  const own = { ...freshState('2026-12-01'), days: { '2026-12-02': day({ rest: true }) } };
+  assert.equal(dropOldHistory(own, today), own);
 });

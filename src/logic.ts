@@ -1,4 +1,6 @@
 // Pure rules for days, goals and group commitments. No React in here, so it can be tested alone.
+import type { Food, FoodGoals } from './food.ts';
+import type { Split } from './plan.ts';
 import type { Best, Profile } from './strength.ts';
 
 export type Kind = 'strength' | 'cardio';
@@ -50,6 +52,11 @@ export type State = {
   profile: Profile | null;
   /** Best sets typed in on the Body tab, by lift id. */
   bests: Record<string, Best>;
+  /** Workout splits built on the Lifts tab. Private to you. */
+  splits: Split[];
+  /** What you ate, by date. Private to you. */
+  food: Record<string, Food[]>;
+  foodGoals: FoodGoals | null;
 };
 
 export const ME = 'me';

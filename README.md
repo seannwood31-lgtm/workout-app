@@ -15,17 +15,18 @@ Scan the QR code with the Camera app on an iPhone that has [Expo Go](https://exp
 
 ## What's in it
 
-- **Today**: plan any day, tick off sets, track daily goals.
+- **Today**: plan any day, tick off sets, track daily goals, log calories and protein.
 - **Body**: tap a muscle for its best exercises and your level, from Beginner to Elite.
 - **Calendar**: what you did each day and whether you met your goals.
 - **Group**: invite friends with a link, see each other's workouts and goals, and keep weekly commitments. Each person can change only their own.
+- **Lifts**: get a workout for any body part, set for your level, and design your own split with the plus button.
 - **Colors**: tap the three dots at the top of Today.
 
 ## Accounts and groups
 
 Accounts and shared logs live in a [Supabase](https://supabase.com) project. The tables and the rules for who can see and change what are in `supabase/migrations/`. The address and key in `src/config.ts` are meant to be public; the rules do the protecting.
 
-- Your group sees your workouts and goals. Notes, height, weight and body levels are private to you.
+- Your group sees your workouts and goals. Food, splits, notes, height, weight and body levels are private to you.
 - The app works offline and sends changes when it reconnects.
 - In Supabase, turn off **Authentication > Sign In / Providers > Email > Confirm email**, or new accounts wait for an email that may never arrive.
 - A free Supabase project pauses after about a week without use. Open the project in Supabase and resume it.
@@ -39,6 +40,10 @@ To use another database, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABAS
 ## How levels work
 
 Targets come from [Strength Level](https://strengthlevel.com/strength-standards)'s averages, read on 2026-12-30, scaled to body weight and height in `src/strength.ts`. Growth with body weight was fitted to their bench press table and is used for every lift. The height rule is our own estimate based on [Ford et al. 2000](https://pubmed.ncbi.nlm.nih.gov/10956351/).
+
+## How workouts are built
+
+`src/plan.ts` puts the heavy compound lift first, then lighter compounds, then single-muscle work. One body part gets 9 to 13 sets, near the 10 sets a week per muscle in [ACSM's 2026 guidelines](https://acsm.org/resistance-training-guidelines-update-2026/). Exercise choices are our own. The suggested protein target is 1.6 g per kg of body weight.
 
 ## Commands
 

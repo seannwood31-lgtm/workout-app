@@ -5,6 +5,7 @@ import {
   addDays, copyExercises, dateOf, emptyDay, endGoal, goalScore, goalsOn, pastWorkouts, progressOf, streak,
   summary, tickSet, uid, weekOf, type Exercise, type Kind,
 } from './logic';
+import { FoodLog } from './FoodLog';
 import { useStore } from './store';
 import { THEMES, type ThemeId } from './themes';
 import { Button, C, Choice, F, Field, H, num, P, Plate, Sheet, Tick } from './ui';
@@ -135,7 +136,9 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
         {!goals.length && <P color={C.soft}>No goals for this day. Add one with Change goals.</P>}
       </View>
 
-      <View style={{ padding: 20 }}>
+      {!future && <FoodLog date={date} />}
+
+      <View style={{ padding: 20, backgroundColor: C.fill }}>
         <Field multiline label="Notes" value={day.note} placeholder="How did it go?" onChangeText={(note) => updateDay(date, (d) => ({ ...d, note }))} />
       </View>
 

@@ -1,9 +1,14 @@
 // Decides what to send and what to keep when this phone and the server differ. Pure, no React.
 import { emptyDay, type Day, type Exercise, type Goal, type State } from './logic.ts';
+import type { Food, FoodGoals } from './food.ts';
+import type { Split } from './plan.ts';
 import type { Best, Profile } from './strength.ts';
 
 /** Only you can read these; the group never sees them. */
-export type PrivateData = { profile: Profile | null; bests: Record<string, Best>; notes: Record<string, string> };
+export type PrivateData = {
+  profile: Profile | null; bests: Record<string, Best>; notes: Record<string, string>;
+  splits: Split[]; food: Record<string, Food[]>; foodGoals: FoodGoals | null;
+};
 /** Your side of the server. goals is null before the account has saved anything. */
 export type Remote = { goals: Goal[] | null; days: Record<string, Day>; priv: PrivateData | null };
 
@@ -11,7 +16,8 @@ export type Remote = { goals: Goal[] | null; days: Record<string, Day>; priv: Pr
 export const changes = (a: State, b: State): string[] => {
   const out: string[] = [];
   if (a.goals !== b.goals) out.push('goals');
-  let priv = a.profile !== b.profile || a.bests !== b.bests;
+  let priv = a.profile !== b.profile || a.bests !== b.bests || a.splits !== b.splits
+    || a.food !== b.food || a.foodGoals !== b.foodGoals;
   if (a.days !== b.days)
     for (const d of new Set([...Object.keys(a.days), ...Object.keys(b.days)]))
       if (a.days[d] !== b.days[d]) {
@@ -28,7 +34,7 @@ export const sharedDay = (d: Day): Omit<Day, 'note'> => {
   return rest;
 };
 export const privateData = (s: State): PrivateData => ({
-  profile: s.profile, bests: s.bests,
+  profile: s.profile, bests: s.bests, splits: s.splits, food: s.food, foodGoals: s.foodGoals,
   notes: Object.fromEntries(Object.entries(s.days).filter(([, d]) => d.note).map(([k, d]) => [k, d.note])),
 });
 
@@ -46,6 +52,9 @@ export const merge = (s: State, r: Remote, unsent: Iterable<string>): State => {
     goals: mine.has('goals') || !r.goals ? s.goals : r.goals,
     profile: mine.has('private') || !r.priv ? s.profile : r.priv.profile,
     bests: mine.has('private') || !r.priv ? s.bests : r.priv.bests,
+    splits: mine.has('private') || !r.priv ? s.splits : r.priv.splits,
+    food: mine.has('private') || !r.priv ? s.food : r.priv.food,
+    foodGoals: mine.has('private') || !r.priv ? s.foodGoals : r.priv.foodGoals,
   };
 };
 

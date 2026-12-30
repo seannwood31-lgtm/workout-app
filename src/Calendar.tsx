@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dateOf, goalScore, goalsOn, monthGrid, progressOf, streak, summary, type Log } from './logic';
+import { totals } from './food';
 import { useStore } from './store';
 import { Button, C, F, H, P, Plate, Tick } from './ui';
 
@@ -23,6 +24,8 @@ export function Calendar({ openDay, log }: { openDay?: (d: string) => void; log?
 
   const day = s.days[picked];
   const goals = goalsOn(s, picked);
+  // Food is private, so a group mate's calendar never has any.
+  const ate = totals(log ? undefined : store.s.food[picked]);
   return (
     <ScrollView scrollEnabled={!log} contentContainerStyle={{ paddingBottom: log ? 0 : 32 }}>
       <View style={{ paddingTop: log ? 0 : pad.top + 16, paddingHorizontal: 12 }}>
@@ -81,6 +84,7 @@ export function Calendar({ openDay, log }: { openDay?: (d: string) => void; log?
             </View>
           );
         })}
+        {ate.items > 0 && <P>{ate.calories.toLocaleString('en-US')} calories, {ate.protein.toLocaleString('en-US')} g protein</P>}
         {!!day?.note && <P color={C.soft}>{day.note}</P>}
         {openDay && <Button kind="quiet" label={picked > today ? 'Plan this day' : 'Open this day'} onPress={() => openDay(picked)} />}
       </View>

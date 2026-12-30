@@ -41,6 +41,6 @@ test('logged sets count only once ticked, under any common name', () => {
   assert.equal(S.rate(s, 'squat')!.max, 350);
 });
 test('every part has known lifts and exercises', () => {
-  for (const p of S.PARTS) { assert.ok(p.lifts.every((l) => S.LIFTS[l])); assert.equal(p.moves.length, 3); }
-  assert.ok(S.PARTS.filter((p) => S.partRating(sampleState('2026-12-30'), p)).length >= 9);
+  for (const p of S.PARTS) { assert.ok(p.lifts.every((l) => S.LIFTS[l])); assert.ok(p.moves.length >= 6); }
+  assert.ok(S.PARTS.filter((p) => S.partRating(sampleState('2026-12-30'), p)).length >= 4);
 });

@@ -7,11 +7,12 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { Body } from './src/Body';
 import { Calendar } from './src/Calendar';
 import { Group } from './src/Group';
+import { Lifts } from './src/Lifts';
 import { StoreProvider, useStore } from './src/store';
 import { Today } from './src/Today';
 import { C, Icon, WIDTH } from './src/ui';
 
-const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group']] as const;
+const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group'], ['lifts', 'Lifts']] as const;
 
 function Main() {
   const { today } = useStore();
@@ -22,13 +23,14 @@ function Main() {
   const setDate = (d: string) => setPicked(d === today ? null : d);
   return (
     <View style={{ flex: 1, alignItems: 'center', backgroundColor: C.headTrack }}>
-      <StatusBar style={tab === 'calendar' || tab === 'body' ? 'dark' : 'light'} />
+      <StatusBar style={tab === 'calendar' || tab === 'body' || tab === 'lifts' ? 'dark' : 'light'} />
       <View style={{ flex: 1, width: '100%', maxWidth: WIDTH, backgroundColor: C.bg }}>
         <View style={{ flex: 1 }}>
           {tab === 'today' && <Today key={picked ?? today} date={picked ?? today} setDate={setDate} />}
           {tab === 'body' && <Body />}
           {tab === 'calendar' && <Calendar openDay={(d) => { setDate(d); setTab('today'); }} />}
           {tab === 'group' && <Group />}
+          {tab === 'lifts' && <Lifts openToday={() => { setPicked(null); setTab('today'); }} />}
         </View>
         <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: C.line, paddingBottom: pad.bottom, backgroundColor: C.bg }}>
           {tabs.map(([id, label]) => (

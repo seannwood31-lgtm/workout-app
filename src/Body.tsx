@@ -95,7 +95,7 @@ function PartSheet({ part, onClose, onProfile }: { part: Part; onClose: () => vo
       {!s.profile && <Button label="Enter height and weight to see your level" onPress={onProfile} />}
       {part.lifts.map((id) => <LiftRating key={id} id={id} />)}
       <H size={22}>Best exercises</H>
-      {part.moves.map((mv) => {
+      {part.moves.slice(0, 3).map((mv) => {
         const w = suggestWeight(s, mv), on = planned.includes(mv.name);
         return (
           <View key={mv.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

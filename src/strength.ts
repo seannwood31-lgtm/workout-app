@@ -84,70 +84,121 @@ export const rate = (s: State, liftId: string): Rating | null => {
 };
 export const levelName = (level: number) => (level < 0 ? 'Just starting' : LEVELS[level]);
 
-export type Move = { name: string; sets: number; reps: number; tip: string };
+/** main: heavy compound lift. second: lighter compound. iso: one muscle at a time. */
+export type Role = 'main' | 'second' | 'iso';
+/** reps 1 means a timed hold or a carry, counted in rounds. */
+export type Move = { name: string; sets: number; reps: number; tip: string; role: Role };
 export type Part = { id: string; name: string; slugs: string[]; lifts: string[]; moves: Move[] };
-const m = (name: string, sets: number, reps: number, tip: string): Move => ({ name, sets, reps, tip });
+const m = (role: Role, name: string, sets: number, reps: number, tip: string): Move => ({ name, sets, reps, tip, role });
+// The first three of each part are the ones the Body tab shows. The Lifts tab builds workouts from all of them.
 export const PARTS: Part[] = [
   { id: 'chest', name: 'Chest', slugs: ['chest'], lifts: ['bench'], moves: [
-    m('Bench press', 4, 6, 'Shoulder blades squeezed together, bar to mid chest.'),
-    m('Incline dumbbell press', 3, 10, 'Bench at about 30 degrees for the upper chest.'),
-    m('Cable fly', 3, 12, 'Slight bend in the elbows, slow on the way back.')] },
+    m('main', 'Bench press', 4, 6, 'Shoulder blades squeezed together, bar to mid chest.'),
+    m('second', 'Incline dumbbell press', 3, 10, 'Bench at about 30 degrees for the upper chest.'),
+    m('iso', 'Cable fly', 3, 12, 'Slight bend in the elbows, slow on the way back.'),
+    m('main', 'Dumbbell bench press', 4, 8, 'Lower until your hands are level with your chest.'),
+    m('second', 'Dips', 3, 8, 'Lean forward to keep it on the chest.'),
+    m('iso', 'Pec deck', 3, 12, 'Pause when your hands meet.')] },
   { id: 'shoulders', name: 'Shoulders', slugs: ['deltoids'], lifts: ['press'], moves: [
-    m('Shoulder press', 4, 6, 'Squeeze your glutes so your lower back stays still.'),
-    m('Lateral raise', 3, 15, 'Lead with the elbows and stop at shoulder height.'),
-    m('Face pull', 3, 15, 'Pull to your forehead for the rear shoulder.')] },
+    m('main', 'Shoulder press', 4, 6, 'Squeeze your glutes so your lower back stays still.'),
+    m('iso', 'Lateral raise', 3, 15, 'Lead with the elbows and stop at shoulder height.'),
+    m('iso', 'Face pull', 3, 15, 'Pull to your forehead for the rear shoulder.'),
+    m('main', 'Seated dumbbell press', 4, 8, 'Lower to ear height, wrists over elbows.'),
+    m('second', 'Arnold press', 3, 10, 'Start palms facing you and turn as you press.'),
+    m('second', 'Upright row', 3, 12, 'Wide grip, elbows no higher than your shoulders.'),
+    m('iso', 'Reverse fly', 3, 15, 'Hinge forward, lead with the elbows.')] },
   { id: 'biceps', name: 'Biceps', slugs: ['biceps'], lifts: ['curl'], moves: [
-    m('Barbell curl', 3, 8, 'Elbows stay by your sides, no swinging.'),
-    m('Incline dumbbell curl', 3, 10, 'Let the arms hang behind you for a full stretch.'),
-    m('Hammer curl', 3, 12, 'Palms face each other.')] },
+    m('main', 'Barbell curl', 3, 8, 'Elbows stay by your sides, no swinging.'),
+    m('second', 'Incline dumbbell curl', 3, 10, 'Let the arms hang behind you for a full stretch.'),
+    m('iso', 'Hammer curl', 3, 12, 'Palms face each other.'),
+    m('main', 'EZ-bar curl', 3, 8, 'Easier on the wrists than a straight bar.'),
+    m('second', 'Preacher curl', 3, 10, 'Keep your upper arms on the pad.'),
+    m('iso', 'Cable curl', 3, 12, 'Constant pull, no rest at the bottom.')] },
   { id: 'triceps', name: 'Triceps', slugs: ['triceps'], lifts: ['skull'], moves: [
-    m('Lying triceps extension', 3, 10, 'Lower the bar just past your forehead.'),
-    m('Close-grip bench press', 3, 8, 'Hands about shoulder width, elbows tucked.'),
-    m('Triceps pushdown', 3, 12, 'Lock out fully at the bottom.')] },
+    m('second', 'Lying triceps extension', 3, 10, 'Lower the bar just past your forehead.'),
+    m('main', 'Close-grip bench press', 3, 8, 'Hands about shoulder width, elbows tucked.'),
+    m('iso', 'Triceps pushdown', 3, 12, 'Lock out fully at the bottom.'),
+    m('main', 'Triceps dips', 3, 8, 'Stay upright, elbows close to your body.'),
+    m('second', 'Overhead cable extension', 3, 12, 'Elbows by your ears for a full stretch.'),
+    m('iso', 'Cable kickback for triceps', 3, 15, 'Upper arm still, straighten fully.')] },
   { id: 'forearms', name: 'Forearms', slugs: ['forearm'], lifts: ['wrist'], moves: [
-    m('Wrist curl', 3, 12, 'Forearms flat on the bench, move only the wrists.'),
-    m('Reverse curl', 3, 12, 'Palms down for the top of the forearm.'),
-    m('Farmer carry', 3, 1, 'Heavy dumbbells, walk 30 to 40 steps.')] },
+    m('main', 'Wrist curl', 3, 12, 'Forearms flat on the bench, move only the wrists.'),
+    m('second', 'Reverse curl', 3, 12, 'Palms down for the top of the forearm.'),
+    m('iso', 'Farmer carry', 3, 1, 'Heavy dumbbells, walk 30 to 40 steps.'),
+    m('main', 'Dumbbell wrist curl', 3, 12, 'Let the weight roll to your fingertips.'),
+    m('second', 'Zottman curl', 3, 10, 'Palms up on the way up, palms down on the way down.'),
+    m('iso', 'Dead hang', 3, 1, 'Hang from a bar for 30 to 45 seconds.')] },
   { id: 'abs', name: 'Abs', slugs: ['abs'], lifts: ['crunch'], moves: [
-    m('Cable crunch', 3, 12, 'Curl your ribs toward your hips.'),
-    m('Hanging knee raise', 3, 12, 'Tip your hips up at the top.'),
-    m('Ab wheel rollout', 3, 8, 'Only go as far as your back stays flat.')] },
+    m('main', 'Cable crunch', 3, 12, 'Curl your ribs toward your hips.'),
+    m('second', 'Hanging knee raise', 3, 12, 'Tip your hips up at the top.'),
+    m('iso', 'Ab wheel rollout', 3, 8, 'Only go as far as your back stays flat.'),
+    m('main', 'Weighted sit-up', 3, 10, 'Hold a plate on your chest.'),
+    m('second', 'Lying leg raise', 3, 12, 'Keep your lower back on the floor.'),
+    m('iso', 'Plank', 3, 1, 'Hold 30 to 60 seconds, ribs down.')] },
   { id: 'obliques', name: 'Obliques', slugs: ['obliques'], lifts: ['chop'], moves: [
-    m('Cable woodchopper', 3, 12, 'Turn through your middle, arms nearly straight.'),
-    m('Pallof press', 3, 12, 'Resist the cable pulling you round.'),
-    m('Side plank', 3, 1, 'Hold 30 to 45 seconds a side.')] },
+    m('main', 'Cable woodchopper', 3, 12, 'Turn through your middle, arms nearly straight.'),
+    m('second', 'Pallof press', 3, 12, 'Resist the cable pulling you round.'),
+    m('iso', 'Side plank', 3, 1, 'Hold 30 to 45 seconds a side.'),
+    m('main', 'Dumbbell side bend', 3, 12, 'One dumbbell, straight down your side.'),
+    m('second', 'Russian twist', 3, 15, 'Turn your chest, not just your arms.'),
+    m('iso', 'Suitcase carry', 3, 1, 'One heavy dumbbell, stay upright for 30 steps.')] },
   { id: 'traps', name: 'Traps', slugs: ['trapezius'], lifts: ['shrug'], moves: [
-    m('Barbell shrug', 3, 10, 'Straight up, hold a second at the top.'),
-    m('Rack pull', 3, 6, 'Bar from just above the knee.'),
-    m('Farmer carry', 3, 1, 'Heavy dumbbells, walk 30 to 40 steps.')] },
+    m('main', 'Barbell shrug', 3, 10, 'Straight up, hold a second at the top.'),
+    m('main', 'Rack pull', 3, 6, 'Bar from just above the knee.'),
+    m('iso', 'Farmer carry', 3, 1, 'Heavy dumbbells, walk 30 to 40 steps.'),
+    m('main', 'Dumbbell shrug', 3, 12, 'Let the shoulders drop fully between reps.'),
+    m('second', 'Trap-bar deadlift', 3, 6, 'Stand tall at the top, shoulders back.'),
+    m('iso', 'Prone Y raise', 3, 12, 'Chest on an incline bench, thumbs up.')] },
   { id: 'back', name: 'Upper back', slugs: ['upper-back'], lifts: ['row', 'pulldown'], moves: [
-    m('Pull-up', 4, 6, 'From a full hang, chest to the bar.'),
-    m('Barbell row', 4, 8, 'Hinge forward, pull to your belly button.'),
-    m('Lat pulldown', 3, 10, 'Drive the elbows down to your ribs.')] },
+    m('main', 'Pull-up', 4, 6, 'From a full hang, chest to the bar.'),
+    m('main', 'Barbell row', 4, 8, 'Hinge forward, pull to your belly button.'),
+    m('second', 'Lat pulldown', 3, 10, 'Drive the elbows down to your ribs.'),
+    m('second', 'Seated cable row', 3, 10, 'Chest tall, squeeze the shoulder blades.'),
+    m('second', 'Dumbbell row', 3, 10, 'One hand on the bench, pull to your hip.'),
+    m('iso', 'Straight-arm pulldown', 3, 12, 'Arms nearly straight, pull to your thighs.'),
+    m('iso', 'Rear-delt row', 3, 12, 'Elbows wide, pull to your chest.')] },
   { id: 'lowerback', name: 'Lower back', slugs: ['lower-back'], lifts: ['deadlift', 'backext'], moves: [
-    m('Deadlift', 3, 5, 'Bar over mid foot, back flat, push the floor away.'),
-    m('Back extension', 3, 12, 'Stop when your body is in a straight line.'),
-    m('Bird dog', 3, 10, 'Slow, with your hips level.')] },
+    m('main', 'Deadlift', 3, 5, 'Bar over mid foot, back flat, push the floor away.'),
+    m('second', 'Back extension', 3, 12, 'Stop when your body is in a straight line.'),
+    m('iso', 'Bird dog', 3, 10, 'Slow, with your hips level.'),
+    m('main', 'Rack pull', 3, 6, 'Bar from just below the knee.'),
+    m('second', 'Good morning', 3, 10, 'Light bar, soft knees, push the hips back.'),
+    m('iso', 'Superman hold', 3, 1, 'Hold 20 to 30 seconds.')] },
   { id: 'glutes', name: 'Glutes', slugs: ['gluteal'], lifts: ['thrust'], moves: [
-    m('Hip thrust', 4, 8, 'Chin tucked, squeeze for a second at the top.'),
-    m('Bulgarian split squat', 3, 10, 'Lean forward a little to hit the glutes.'),
-    m('Cable kickback', 3, 15, 'Keep your hips square.')] },
+    m('main', 'Hip thrust', 4, 8, 'Chin tucked, squeeze for a second at the top.'),
+    m('second', 'Bulgarian split squat', 3, 10, 'Lean forward a little to hit the glutes.'),
+    m('iso', 'Cable kickback', 3, 15, 'Keep your hips square.'),
+    m('main', 'Sumo deadlift', 4, 6, 'Wide stance, knees out, chest up.'),
+    m('second', 'Walking lunge', 3, 10, 'Long steps, push through the front heel.'),
+    m('iso', 'Hip abduction', 3, 15, 'Lean forward slightly and pause at the widest point.')] },
   { id: 'quads', name: 'Quads', slugs: ['quadriceps'], lifts: ['squat'], moves: [
-    m('Back squat', 4, 6, 'Hips at least level with the knees.'),
-    m('Leg press', 3, 10, 'Feet low on the plate for more quad.'),
-    m('Leg extension', 3, 12, 'Pause with the legs straight.')] },
+    m('main', 'Back squat', 4, 6, 'Hips at least level with the knees.'),
+    m('second', 'Leg press', 3, 10, 'Feet low on the plate for more quad.'),
+    m('iso', 'Leg extension', 3, 12, 'Pause with the legs straight.'),
+    m('main', 'Front squat', 4, 6, 'Elbows high, stay upright.'),
+    m('second', 'Hack squat', 3, 10, 'Go as deep as you can with your heels down.'),
+    m('iso', 'Sissy squat', 3, 10, 'Hold on to something and lean back.')] },
   { id: 'hamstrings', name: 'Hamstrings', slugs: ['hamstring'], lifts: ['rdl'], moves: [
-    m('Romanian deadlift', 3, 8, 'Push the hips back until you feel the stretch.'),
-    m('Seated leg curl', 3, 12, 'Slow on the way up.'),
-    m('Nordic curl', 3, 5, 'Lower as slowly as you can.')] },
+    m('main', 'Romanian deadlift', 3, 8, 'Push the hips back until you feel the stretch.'),
+    m('iso', 'Seated leg curl', 3, 12, 'Slow on the way up.'),
+    m('second', 'Nordic curl', 3, 5, 'Lower as slowly as you can.'),
+    m('main', 'Stiff-leg deadlift', 3, 8, 'Legs nearly straight, back flat.'),
+    m('second', 'Glute-ham raise', 3, 8, 'Straight line from knees to shoulders.'),
+    m('iso', 'Lying leg curl', 3, 12, 'Hips stay on the pad.')] },
   { id: 'inner', name: 'Inner thighs', slugs: ['adductors'], lifts: ['adduct'], moves: [
-    m('Hip adduction', 3, 12, 'Hold the squeeze for a second.'),
-    m('Sumo squat', 3, 10, 'Wide stance, toes turned out.'),
-    m('Copenhagen plank', 3, 1, 'Hold 15 to 30 seconds a side.')] },
+    m('main', 'Hip adduction', 3, 12, 'Hold the squeeze for a second.'),
+    m('second', 'Sumo squat', 3, 10, 'Wide stance, toes turned out.'),
+    m('iso', 'Copenhagen plank', 3, 1, 'Hold 15 to 30 seconds a side.'),
+    m('main', 'Cable hip adduction', 3, 12, 'Hold on to something and move only the leg.'),
+    m('second', 'Side lunge', 3, 10, 'Sit back into one hip, other leg straight.'),
+    m('iso', 'Ball squeeze', 3, 1, 'Squeeze between your knees for 30 seconds.')] },
   { id: 'calves', name: 'Calves', slugs: ['calves', 'tibialis'], lifts: ['calf'], moves: [
-    m('Barbell calf raise', 4, 10, 'Pause at the top and stretch at the bottom.'),
-    m('Seated calf raise', 3, 15, 'Bent knees reach the lower calf.'),
-    m('Single-leg calf raise', 3, 12, 'Stand on a step for the full range.')] },
+    m('main', 'Barbell calf raise', 4, 10, 'Pause at the top and stretch at the bottom.'),
+    m('second', 'Seated calf raise', 3, 15, 'Bent knees reach the lower calf.'),
+    m('iso', 'Single-leg calf raise', 3, 12, 'Stand on a step for the full range.'),
+    m('main', 'Leg press calf raise', 4, 12, 'Only the balls of your feet on the plate.'),
+    m('second', 'Donkey calf raise', 3, 15, 'Hips bent, full stretch at the bottom.'),
+    m('iso', 'Tibialis raise', 3, 15, 'Back to a wall, lift your toes for the shin.')] },
 ];
 
 /** A part is as strong as its best rated lift. */
@@ -156,7 +207,7 @@ export const partRating = (s: State, part: Part) =>
     (a, b) => (!b ? a : !a || b.level > a.level ? b : a), null);
 
 /** A working weight for a planned set: 90% of what the best set predicts, to the nearest 5 lb. */
-export const suggestWeight = (s: State, move: Move) => {
+export const suggestWeight = (s: State, move: Pick<Move, 'name' | 'reps'>) => {
   const lift = liftByName(move.name), best = lift && bestSet(s, lift.id);
   return best ? Math.max(5, Math.round((oneRepMax(best) / (1 + move.reps / 30)) * 0.9 / 5) * 5) : 0;
 };
