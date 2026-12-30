@@ -25,7 +25,8 @@ export function Calendar({ openDay, log, start }: { openDay?: (d: string) => voi
   const move = (n: number) => { const d = new Date(ym[0], ym[1] + n, 1, 12); setYm([d.getFullYear(), d.getMonth()]); };
 
   const [report, setReport] = useState<'week' | 'year' | null>(null);
-  const day = s.days[picked];
+  const [verseOn, setVerseOn] = useState('');
+  const day = s.days[picked], verse = verseFor(picked, store.s.about?.strengthen);
   const goals = goalsOn(s, picked);
   // Food is private, so a group mate's calendar never has any.
   const ate = totals(log ? undefined : store.s.food[picked]);
@@ -97,7 +98,15 @@ export function Calendar({ openDay, log, start }: { openDay?: (d: string) => voi
           );
         })}
         {ate.items > 0 && <P>{ate.calories.toLocaleString('en-US')} calories, {ate.protein.toLocaleString('en-US')} g protein</P>}
-        {!log && picked <= today && goals.some((g) => g.kind === 'scripture') && <P>Verse: {verseFor(picked, store.s.about?.strengthen).ref}</P>}
+        {!log && picked <= today && goals.some((g) => g.kind === 'scripture') && (
+          <View style={{ gap: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ flex: 1 }}><P>Verse: {verse.ref}</P></View>
+              <Button small kind="quiet" label={verseOn === picked ? 'Hide verse' : 'Read verse'} onPress={() => setVerseOn(verseOn === picked ? '' : picked)} />
+            </View>
+            {verseOn === picked && <><H size={24}>{verse.text}</H><P>{verse.thought}</P></>}
+          </View>
+        )}
         {!log && !!store.s.prayers[picked] && <P>Prayer: {store.s.prayers[picked]}</P>}
         {!log && !!store.s.journal[picked] && <P>Journal: {store.s.journal[picked]}</P>}
         {!!day?.note && <P color={C.soft}>{day.note}</P>}

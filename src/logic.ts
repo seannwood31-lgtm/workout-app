@@ -72,6 +72,8 @@ export type State = {
   checkIns: CheckIn[];
   /** The wall in the shared preview. Real groups keep theirs online. */
   posts?: Post[];
+  /** Days whose verse was closed after reading. Kept on this phone only. */
+  versesClosed?: string[];
   profile: Profile | null;
   /** Best sets typed in on the Body tab, by lift id. */
   bests: Record<string, Best>;

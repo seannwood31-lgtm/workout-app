@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { goalsOn, markHabit, progressOf, type Habit } from './logic';
 import { useStore } from './store';
 import { Button, C, Field, H, P, Sheet } from './ui';
@@ -18,16 +18,23 @@ export function Devotion({ date, line }: { date: string; line: string }) {
     return g && { met: progressOf(s.days[date], g) >= g.target };
   };
   const read = state('scripture'), prayer = state('prayer'), journal = state('journal'), verse = verseFor(date, s.about?.strengthen), future = date > today;
-  if (!read && !prayer && !journal && !line) return null;
+  // Closed with the X: gone from Today, and still in the Calendar.
+  const closed = !!read?.met && !!s.versesClosed?.includes(date);
+  const close = (on: boolean) => update((o) => ({ ...o, versesClosed: [...(o.versesClosed ?? []).filter((d) => d !== date), ...(on ? [date] : [])].slice(-60) }));
+  if ((!read || closed) && !prayer && !journal && !line) return null;
   // Regular readers get the whole chapter one tap away.
   const chapter = s.about?.scripture === 'daily' || s.about?.scripture === 'weekly' ? verse.ref.replace(/:.*$/, '') : '';
   return (
     <View style={{ padding: 20, gap: 12, backgroundColor: C.fill }}>
       {!!line && <P bold>{line}</P>}
-      {read?.met && !again && (
+      {read?.met && !again && !closed && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}><P bold>{verse.ref}</P><P size={14} color={C.soft}>{date === today ? "You've read today's verse" : 'Verse read'}</P></View>
           <Button small kind="light" label="Read again" onPress={() => setAgain(true)} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Close verse" onPress={() => close(true)}
+            style={({ pressed }) => ({ width: 46, height: 46, marginRight: -10, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
+            <Text style={{ fontSize: 28, lineHeight: 32, color: C.soft }}>×</Text>
+          </Pressable>
         </View>
       )}
       {read && (!read.met || again) && (
@@ -41,7 +48,7 @@ export function Devotion({ date, line }: { date: string; line: string }) {
       )}
       {!future && (read || prayer || journal) && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          {read && !read.met && <Button label="Mark as read" onPress={() => { setAgain(false); update((o) => markHabit(o, date, 'scripture', true)); }} />}
+          {read && !read.met && <Button label="Mark as read" onPress={() => { setAgain(false); close(false); update((o) => markHabit(o, date, 'scripture', true)); }} />}
           {read?.met && again && <Button kind="light" label="Hide verse" onPress={() => setAgain(false)} />}
           {read?.met && again && <Button kind="light" label="Mark as not read" onPress={() => { setAgain(false); update((o) => markHabit(o, date, 'scripture', false)); }} />}
           {prayer && <Button kind={prayer.met ? 'yellow' : read && !read.met ? 'light' : 'main'} label={prayer.met ? 'Prayed' : 'Pray'} onPress={() => { setText(s.prayers[date] ?? ''); setPraying(true); }} />}
