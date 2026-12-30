@@ -35,7 +35,9 @@ To use another database, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABAS
 
 ## Put it online
 
-`.github/workflows/site.yml` checks every push to `main`. While the repo is public, it also puts the web version on GitHub Pages. In the repo's **Settings > Pages**, the source must be **GitHub Actions**. Set `APP_URL` in `src/config.ts` to the site's address so invites sent from Expo Go carry a full link.
+Netlify builds and publishes the web version from `main`, using the settings in `netlify.toml`. The free plan allows about 20 publishes a month and pauses the site when it runs out, so group changes into few pushes. Pushes that don't touch the app are skipped. Set `APP_URL` in `src/config.ts` to the site's address so invites sent from Expo Go carry a full link.
+
+`.github/workflows/checks.yml` runs the type check, tests and a web build on every push.
 
 ## How levels work
 
