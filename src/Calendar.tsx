@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { dateOf, goalScore, goalsOn, monthGrid, progressOf, streak, summary } from './logic';
+import { dateOf, goalScore, goalsOn, monthGrid, progressOf, streak, summary, type Log } from './logic';
 import { useStore } from './store';
 import { Button, C, F, H, P, Plate, Tick } from './ui';
 
-export function Calendar({ openDay }: { openDay: (d: string) => void }) {
-  const { s, today } = useStore();
+/** Your own calendar, or with `log` a group mate's, which can only be read. */
+export function Calendar({ openDay, log }: { openDay?: (d: string) => void; log?: Log }) {
+  const store = useStore();
+  const { today } = store;
+  const s: Log = log ?? store.s;
   const pad = useSafeAreaInsets();
   const [picked, setPicked] = useState(today);
   const [ym, setYm] = useState(() => [dateOf(today).getFullYear(), dateOf(today).getMonth()]);
@@ -21,10 +24,10 @@ export function Calendar({ openDay }: { openDay: (d: string) => void }) {
   const day = s.days[picked];
   const goals = goalsOn(s, picked);
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-      <View style={{ paddingTop: pad.top + 16, paddingHorizontal: 12 }}>
+    <ScrollView scrollEnabled={!log} contentContainerStyle={{ paddingBottom: log ? 0 : 32 }}>
+      <View style={{ paddingTop: log ? 0 : pad.top + 16, paddingHorizontal: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 8 }}>
-          <View style={{ flex: 1 }}><H size={38}>{first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</H></View>
+          <View style={{ flex: 1 }}><H size={log ? 28 : 38}>{first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</H></View>
           <Nav label="Previous month" sign="‹" onPress={() => move(-1)} />
           <Nav label="Next month" sign="›" onPress={() => move(1)} />
         </View>
@@ -49,13 +52,13 @@ export function Calendar({ openDay }: { openDay: (d: string) => void }) {
             })}
           </View>
         ))}
-        <P size={14} color={C.soft}>A solid plate means every goal was met. A dot means you worked out.</P>
+        <P size={14} color={C.soft}>A solid plate means every goal was met. A dot means a workout.</P>
       </View>
 
-      <View style={{ flexDirection: 'row', backgroundColor: C.yellow, marginTop: 18, paddingVertical: 16, paddingHorizontal: 20 }}>
+      <View style={{ flexDirection: 'row', backgroundColor: C.accent, marginTop: 18, paddingVertical: 16, paddingHorizontal: 20 }}>
         {[[hit, 'days all goals met'], [worked, 'workouts this month'], [run, 'day streak now']].map(([n, t]) => (
           <View key={t} style={{ flex: 1, paddingRight: 8 }}>
-            <Text style={{ fontFamily: F.big, fontSize: 40, lineHeight: 44, color: C.ink }}>{n}</Text><P size={14}>{t}</P>
+            <Text style={{ fontFamily: F.big, fontSize: 40, lineHeight: 44, color: C.onAccent }}>{n}</Text><P size={14} color={C.onAccent}>{t}</P>
           </View>
         ))}
       </View>
@@ -72,14 +75,14 @@ export function Calendar({ openDay }: { openDay: (d: string) => void }) {
           const v = progressOf(day, g), met = v >= g.target;
           return (
             <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: met ? C.blue : C.line, alignItems: 'center', justifyContent: 'center' }}>{met && <Tick size={14} />}</View>
+              <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: met ? C.main : C.line, alignItems: 'center', justifyContent: 'center' }}>{met && <Tick size={14} />}</View>
               <View style={{ flex: 1 }}><P>{g.name}</P></View>
               <P size={15} color={C.soft}>{g.workout ? (met ? 'Met' : 'Not met') : `${v.toLocaleString('en-US')} of ${g.target.toLocaleString('en-US')}`}</P>
             </View>
           );
         })}
         {!!day?.note && <P color={C.soft}>{day.note}</P>}
-        <Button kind="quiet" label={picked > today ? 'Plan this day' : 'Open this day'} onPress={() => openDay(picked)} />
+        {openDay && <Button kind="quiet" label={picked > today ? 'Plan this day' : 'Open this day'} onPress={() => openDay(picked)} />}
       </View>
     </ScrollView>
   );

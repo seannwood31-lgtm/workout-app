@@ -11,7 +11,7 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 ## Navigation
 
 - Four tabs held in state in `App.tsx`, one file per tab in `src/`. There is no router on purpose: the web preview runs inside a page whose address the app can't control. Move to Expo Router if the app needs deep links.
-- Rules live in `src/logic.ts` and `src/strength.ts` with no React in them, and are covered by `npm test`.
+- Rules live in `src/logic.ts`, `src/strength.ts`, `src/sync.ts` and `src/themes.ts` with no React in them, and are covered by `npm test`.
 
 ## Expo Services
 

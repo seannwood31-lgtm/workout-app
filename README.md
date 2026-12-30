@@ -18,11 +18,23 @@ Scan the QR code with the Camera app on an iPhone that has [Expo Go](https://exp
 - **Today**: plan any day, tick off sets, track daily goals.
 - **Body**: tap a muscle for its best exercises and your level, from Beginner to Elite.
 - **Calendar**: what you did each day and whether you met your goals.
-- **Group**: weekly commitments and who is keeping up.
+- **Group**: invite friends with a link, see each other's workouts and goals, and keep weekly commitments. Each person can change only their own.
+- **Colors**: tap the three dots at the top of Today.
 
-## Not done yet
+## Accounts and groups
 
-Everything is saved on the one phone. Friends in the Group tab are samples until the app has accounts and a shared database.
+Accounts and shared logs live in a [Supabase](https://supabase.com) project. The tables and the rules for who can see and change what are in `supabase/migrations/`. The address and key in `src/config.ts` are meant to be public; the rules do the protecting.
+
+- Your group sees your workouts and goals. Notes, height, weight and body levels are private to you.
+- The app works offline and sends changes when it reconnects.
+- In Supabase, turn off **Authentication > Sign In / Providers > Email > Confirm email**, or new accounts wait for an email that may never arrive.
+- A free Supabase project pauses after about a week without use. Open the project in Supabase and resume it.
+
+To use another database, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY`.
+
+## Put it online
+
+`.github/workflows/site.yml` checks every push to `main`. While the repo is public, it also puts the web version on GitHub Pages. In the repo's **Settings > Pages**, the source must be **GitHub Actions**. Set `APP_URL` in `src/config.ts` to the site's address so invites sent from Expo Go carry a full link.
 
 ## How levels work
 
@@ -32,6 +44,6 @@ Targets come from [Strength Level](https://strengthlevel.com/strength-standards)
 
 - `npm test`: tests for the rules
 - `npm run typecheck`: type check
-- `npm run preview`: pack a one-file web version into `preview/`
+- `npm run preview`: pack a one-file web version with sample data into `preview/`
 
 The body figure is from [react-native-body-highlighter](https://www.npmjs.com/package/react-native-body-highlighter) (MIT).

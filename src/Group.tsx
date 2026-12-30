@@ -1,132 +1,414 @@
-import { useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { dateOf, ME, uid, weekOf, weekStanding, type Commitment, type Member } from './logic';
+import { Calendar } from './Calendar';
+import { db, explain, rpc, run } from './cloud';
+import { APP_URL, DEMO } from './config';
+import { addDays, dateOf, ME, uid, weekOf, weekStanding, type Commitment, type Crew, type Member } from './logic';
 import { freshState } from './seed';
 import { useStore } from './store';
+import { inviteCode } from './sync';
 import { Button, C, Choice, F, Field, H, num, P, Sheet, Tick } from './ui';
 
 const paceText = { done: 'Done for the week', 'on track': 'On track', 'at risk': 'No days to spare', missed: "Can't make it this week" };
+const COLORS = ['#1746d1', '#d3222a', '#f2b705', '#1d1f24', '#0f7b83', '#8a3fb0'];
 
 export function Group() {
-  const { s, today, update } = useStore();
+  const { me, group, synced, offline } = useStore();
+  if (DEMO) return <DemoGroup />;
+  if (!me) return <Account />;
+  if (group) return <LiveGroup />;
+  return synced ? <NoGroup /> : (
+    <Page title="Group"><P color={C.soft}>{offline || 'Loading your group.'}</P></Page>
+  );
+}
+
+function Page({ title, children }: { title: string; children: ReactNode }) {
   const pad = useSafeAreaInsets();
-  const [adding, setAdding] = useState(false);
-  const [clearing, setClearing] = useState(false);
-  const [nudge, setNudge] = useState('');
-  const samples = s.members.some((m) => m.sample);
-  const need = s.members.length * s.commitments.reduce((n, c) => n + c.perWeek, 0);
-  const got = s.members.flatMap((m) => s.commitments.map((c) => Math.min(c.perWeek, weekStanding(s, m.id, c, today).count))).reduce((a, b) => a + b, 0);
-  const left = 7 - weekOf(today).indexOf(today);
-
-  const toggle = (c: Commitment) => update((o) => {
-    const has = o.checkIns.some((x) => x.member === ME && x.commitment === c.id && x.date === today);
-    return { ...o, checkIns: has ? o.checkIns.filter((x) => !(x.member === ME && x.commitment === c.id && x.date === today)) : [...o.checkIns, { member: ME, commitment: c.id, date: today }] };
-  });
-  const send = (m: Member, c: Commitment, short: number) => {
-    const text = `Hey ${m.name}, you have ${short} to go on "${c.name}" this week. You've got this!`;
-    // On a phone this opens the share sheet, so the message goes out through their own texting app.
-    if (Platform.OS === 'web') setNudge(text);
-    else Share.share({ message: text }).catch(() => {});
-  };
-
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-      <View style={{ backgroundColor: C.ink, paddingTop: pad.top + 16, paddingHorizontal: 20, paddingBottom: 22, gap: 14 }}>
-        <H color={C.white} size={42}>{s.groupName}</H>
-        <View style={{ height: 22, borderRadius: 11, backgroundColor: '#3a3e48', overflow: 'hidden' }}>
-          <View style={{ height: 22, width: `${need ? (got / need) * 100 : 0}%`, backgroundColor: C.yellow }} />
-        </View>
-        <P color="#d5d9e2">{got} of {need} done together this week. {left} {left === 1 ? 'day' : 'days'} left, counting today.</P>
-        {samples && <P size={14} color="#d5d9e2">Maya, Dre and Theo are samples. Real friends will show here once the app has accounts.</P>}
-      </View>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
+      <View style={{ backgroundColor: C.panel, paddingTop: pad.top + 16, paddingHorizontal: 20, paddingBottom: 22 }}><H color={C.white} size={42}>{title}</H></View>
+      <View style={{ padding: 20, gap: 16 }}>{children}</View>
+    </ScrollView>
+  );
+}
+const Problem = ({ text }: { text: string }) => (text ? <View accessibilityRole="alert"><P color={C.red} bold>{text}</P></View> : null);
 
-      {s.commitments.map((c, ci) => (
-        <View key={c.id} style={{ padding: 20, gap: 16, backgroundColor: ci % 2 ? C.fill : C.bg }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <H>{c.name}</H>
-              <P size={15} color={C.soft}>{c.perWeek} {c.perWeek === 1 ? 'day' : 'days'} a week each{c.source === 'checkin' ? '' : '. Yours fills in from your log'}</P>
-            </View>
-            {c.source === 'checkin' && (
-              <Button small kind={s.checkIns.some((x) => x.member === ME && x.commitment === c.id && x.date === today) ? 'yellow' : 'main'}
-                label={s.checkIns.some((x) => x.member === ME && x.commitment === c.id && x.date === today) ? 'Checked in' : 'Check in'} onPress={() => toggle(c)} />
-            )}
+/** Runs one server action at a time and shows what went wrong. */
+function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const act = async (fn: () => Promise<string | void>) => {
+    if (busy) return false;
+    setBusy(true); setError('');
+    let problem = '';
+    try { problem = (await fn()) || ''; } catch (e) { problem = explain(e); }
+    setBusy(false); setError(problem);
+    return !problem;
+  };
+  return { busy, error, setError, act };
+}
+
+// ---- Signing in -------------------------------------------------------------------------------
+
+function Account() {
+  const { signIn, signUp, invite } = useStore();
+  const [mode, setMode] = useState<'new' | 'old'>('new');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const { busy, error, setError, act } = useAction();
+  const go = () => {
+    if (mode === 'new' && !name.trim()) return setError('Enter the name your group will see.');
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Check your email address.');
+    if (password.length < 6) return setError('Use a password with at least 6 characters.');
+    act(() => (mode === 'new' ? signUp(name, email, password) : signIn(email, password)));
+  };
+  return (
+    <Page title={invite ? "You're invited" : 'Group'}>
+      <P>{invite ? 'Make an account to join your friend\'s group.' : 'Make an account to start a group or join one. Your log is saved online too, so you keep it if you change phones.'}</P>
+      <Choice options={[['new', 'New account'], ['old', 'Sign in']]} value={mode} onChange={(m) => { setMode(m); setError(''); }} />
+      {mode === 'new' && <Field label="Your name" value={name} onChangeText={setName} maxLength={40} autoComplete="name" />}
+      <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" />
+      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete={mode === 'new' ? 'new-password' : 'current-password'} onSubmitEditing={go} />
+      <Problem text={error} />
+      <Button disabled={busy} label={busy ? 'One moment' : mode === 'new' ? 'Make account' : 'Sign in'} onPress={go} />
+      <P size={14} color={C.soft}>Your group sees your workouts and goals. Your notes, height, weight and body levels stay private.</P>
+    </Page>
+  );
+}
+
+function NoGroup() {
+  const { me, invite, setInvite, sync, signOut } = useStore();
+  const [name, setName] = useState('');
+  const [link, setLink] = useState('');
+  const [found, setFound] = useState<string | null>(null);
+  const join = useAction(), make = useAction(), out = useAction();
+  useEffect(() => {
+    if (!invite) return setFound(null);
+    let live = true;
+    rpc('group_for_code', { invite }).then((n) => {
+      if (!live) return;
+      if (n) setFound(String(n));
+      else { join.setError('That invite no longer works. Ask your friend for a new link.'); setInvite(null); }
+    }, (e) => live && join.setError(explain(e)));
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invite]);
+  return (
+    <Page title={`Hi, ${me!.name}`}>
+      {invite && found ? (
+        <View style={{ backgroundColor: C.accent, borderRadius: 16, padding: 16, gap: 12 }}>
+          <H>Join {found}?</H>
+          <P>Members will see your workouts and goals. Only you can change them.</P>
+          <Button disabled={join.busy} label={`Join ${found}`} onPress={() => join.act(async () => { await rpc('join_group', { invite }); setInvite(null); await sync(); })} />
+          <Button kind="quiet" label="Not now" onPress={() => setInvite(null)} />
+        </View>
+      ) : (
+        <>
+          <H>Join a friend's group</H>
+          <Field label="Invite link or code" value={link} onChangeText={setLink} autoCapitalize="none" autoCorrect={false} />
+          <Button kind="quiet" label="Find the group" onPress={() => {
+            const code = inviteCode(link);
+            if (!code) return join.setError('Paste the whole invite link, or its 12-character code.');
+            join.setError(''); setInvite(code);
+          }} />
+        </>
+      )}
+      <Problem text={join.error} />
+      <View style={{ height: 1, backgroundColor: C.line }} />
+      <H>Start a new group</H>
+      <Field label="Group name" value={name} onChangeText={setName} maxLength={40} placeholder="Lift crew" />
+      <Problem text={make.error} />
+      <Button disabled={make.busy} label="Start group" onPress={() => {
+        if (!name.trim()) return make.setError('Give the group a name.');
+        make.act(async () => { await rpc('create_group', { group_name: name }); setInvite(null); await sync(); });
+      }} />
+      <Problem text={out.error} />
+      <Button kind="quiet" label="Sign out" onPress={() => out.act(signOut)} />
+    </Page>
+  );
+}
+
+// ---- The real group ---------------------------------------------------------------------------
+
+function LiveGroup() {
+  const { s, me, group: g, today, sync, offline, invite, setInvite } = useStore();
+  const [viewing, setViewing] = useState<Member | null>(null);
+  const [sheet, setSheet] = useState<'add' | 'invite' | 'settings' | null>(null);
+  const { busy, error, act } = useAction();
+  // Your own log comes from this phone, so a set you just ticked shows at once.
+  const crew: Crew = { logs: { ...g!.logs, [me!.id]: s }, checkIns: g!.checkIns };
+  const members = g!.members.map((m) => (m.id === me!.id ? { ...m, name: 'You' } : m));
+  const log = viewing && crew.logs[viewing.id];
+  return (
+    <>
+      <Board name={g!.name} crew={crew} members={members} mine={me!.id} commitments={g!.commitments}
+        note={offline ? `Not up to date. ${offline}` : ''} error={error} onMember={setViewing}
+        header={<View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}><Button kind="yellow" label="Invite friends" onPress={() => setSheet('invite')} /></View>
+          <Button kind="quiet" label="Settings" onPress={() => setSheet('settings')} />
+        </View>}
+        onCheckIn={(c, on) => act(async () => {
+          if (busy) return;
+          await run(on
+            ? db!.from('check_ins').delete().match({ commitment_id: c.id, user_id: me!.id, date: today })
+            : db!.from('check_ins').upsert({ commitment_id: c.id, date: today, user_id: me!.id }, { ignoreDuplicates: true }));
+          await sync();
+        })}
+        onDrop={(c) => act(async () => { await run(db!.from('commitments').delete().eq('id', c.id)); await sync(); })}>
+        {!!invite && (
+          <View style={{ backgroundColor: C.fill, borderRadius: 14, padding: 16, gap: 10 }}>
+            <P>You opened an invite, but you're already in {g!.name}. To join another group, leave this one in Settings first.</P>
+            <Button small kind="quiet" label="Dismiss" onPress={() => setInvite(null)} />
           </View>
-          {s.members.map((m) => {
-            const w = weekStanding(s, m.id, c, today);
-            const bad = w.pace === 'at risk' || w.pace === 'missed';
-            return (
-              <View key={m.id} style={{ gap: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 }}>
-                  <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: m.color, alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={{ fontFamily: F.big, fontSize: 20, color: m.color === '#f2b705' ? C.ink : C.white }}>{m.name[0]}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}><P bold>{m.name}</P><P size={15} color={bad ? C.red : C.soft}>{paceText[w.pace]}</P></View>
-                  {m.id !== ME && w.need > 0 && <Button small kind="quiet" label="Nudge" onPress={() => send(m, c, w.need)} />}
-                  <Text style={{ fontFamily: F.big, fontSize: 28, color: C.ink, minWidth: 40, textAlign: 'right' }}>{w.count}/{c.perWeek}</Text>
-                </View>
-                <View accessibilityLabel={`${m.name}: ${w.count} of ${c.perWeek}`} style={{ flexDirection: 'row', gap: 5 }}>
-                  {weekOf(today).map((d, i) => (
-                    <View key={d} style={{ flex: 1, height: 26, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: w.hits[i] ? C.blue : ci % 2 ? '#dbe0ea' : C.fill, borderWidth: d === today ? 2 : 0, borderColor: C.ink }}>
-                      {w.hits[i] ? <Tick size={14} /> : <Text style={{ fontSize: 13, color: C.soft }}>{dateOf(d).toLocaleDateString('en-US', { weekday: 'narrow' })}</Text>}
-                    </View>
-                  ))}
-                </View>
-              </View>
-            );
-          })}
-          <Pressable accessibilityRole="button" accessibilityLabel={`Drop ${c.name}`} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}
-            onPress={() => update((o) => ({ ...o, commitments: o.commitments.filter((x) => x.id !== c.id) }))}>
-            <P size={15} color={C.soft} bold>Drop this commitment</P>
-          </Pressable>
+        )}
+        <Button label="Add a commitment" onPress={() => setSheet('add')} />
+      </Board>
+      {viewing && log && (
+        <Sheet title={viewing.id === me!.id ? 'Your calendar' : viewing.name} onClose={() => setViewing(null)}>
+          {viewing.id !== me!.id && <P size={15} color={C.soft}>The last three months. Only {viewing.name} can change this.</P>}
+          <Calendar log={log} />
+        </Sheet>
+      )}
+      {sheet === 'add' && (
+        <AddCommitment onClose={() => setSheet(null)} onSave={async (c) => {
+          try {
+            await run(db!.from('commitments').insert({ group_id: g!.id, name: c.name, per_week: c.perWeek, source: c.source }));
+          } catch (e) { return explain(e); }
+          await sync();
+          return '';
+        }} />
+      )}
+      {sheet === 'invite' && <InviteSheet onClose={() => setSheet(null)} />}
+      {sheet === 'settings' && <SettingsSheet onClose={() => setSheet(null)} />}
+    </>
+  );
+}
+
+function InviteSheet({ onClose }: { onClose: () => void }) {
+  const { group: g, me, sync } = useStore();
+  const [copied, setCopied] = useState(false);
+  const { busy, error, act } = useAction();
+  const base = Platform.OS === 'web' ? window.location.origin + window.location.pathname : APP_URL;
+  const link = base ? `${base.replace(/\/$/, '')}/?join=${g!.code}` : g!.code;
+  const canShare = Platform.OS !== 'web' || !!navigator.share;
+  return (
+    <Sheet title={`Invite to ${g!.name}`} onClose={onClose}>
+      <P>Send this link to your friends. They make an account, then they're in.</P>
+      <View style={{ backgroundColor: C.fill, borderRadius: 14, padding: 16 }}><Text selectable style={{ fontSize: 17, color: C.ink }}>{link}</Text></View>
+      {canShare && <Button label="Send link" onPress={() => { Share.share({ message: `Join ${g!.name} on our workout app: ${link}` }).catch(() => {}); }} />}
+      <Button kind={canShare ? 'quiet' : 'main'} label={copied ? 'Copied' : 'Copy link'} onPress={async () => { try { setCopied(await Clipboard.setStringAsync(link)); } catch { setCopied(false); } }} />
+      <P size={15} color={C.soft}>Anyone with the link can join and see everyone's workouts and goals, so only send it to people you want in.</P>
+      {g!.owner === me!.id && <Button kind="quiet" disabled={busy} label="Make a new link and stop the old one" onPress={() => act(async () => { await rpc('new_invite'); await sync(); setCopied(false); })} />}
+      <Problem text={error} />
+    </Sheet>
+  );
+}
+
+function SettingsSheet({ onClose }: { onClose: () => void }) {
+  const { group: g, me, sync, signOut, deleteAccount } = useStore();
+  const [sure, setSure] = useState<{ text: string; label: string; go: () => Promise<string | void> } | null>(null);
+  const { busy, error, act } = useAction();
+  const owner = g!.owner === me!.id;
+  if (sure) return (
+    <Sheet title="Are you sure?" onClose={() => setSure(null)}>
+      <P>{sure.text}</P>
+      <Problem text={error} />
+      <Button disabled={busy} label={sure.label} onPress={async () => { if (await act(sure.go)) setSure(null); }} />
+    </Sheet>
+  );
+  return (
+    <Sheet title="Settings" onClose={onClose}>
+      <P>Signed in as {me!.name}.</P>
+      {owner && g!.members.filter((m) => m.id !== me!.id).map((m) => (
+        <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1 }}><P bold>{m.name}</P></View>
+          <Button small kind="danger" label={`Remove ${m.name}`} onPress={() => setSure({
+            text: `${m.name} will stop seeing the group, and the group will stop seeing them. Make a new invite link too if you don't want them back.`, label: `Remove ${m.name}`,
+            go: async () => { await run(db!.from('group_members').delete().eq('user_id', m.id)); await sync(); },
+          })} />
         </View>
       ))}
-      <View style={{ padding: 20, gap: 12 }}>
-        {!s.commitments.length && <P color={C.soft}>Nothing agreed yet. Add the first thing you'll all hold each other to.</P>}
+      <Problem text={error} />
+      <Button kind="quiet" label="Leave group" onPress={() => setSure({
+        text: `You'll stop seeing ${g!.name} and they'll stop seeing you. You keep your own log.`, label: 'Leave group',
+        go: async () => { await rpc('leave_group'); await sync(); },
+      })} />
+      <Button kind="quiet" disabled={busy} label="Sign out" onPress={() => act(signOut)} />
+      <Button kind="danger" label="Delete my account" onPress={() => setSure({
+        text: 'This deletes your account and every workout and goal in it, here and online. It can\'t be undone.', label: 'Delete everything', go: deleteAccount,
+      })} />
+    </Sheet>
+  );
+}
+
+// ---- Sample data, for the preview -------------------------------------------------------------
+
+function DemoGroup() {
+  const { s, today, update } = useStore();
+  const [adding, setAdding] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const samples = s.members.some((m) => m.sample);
+  const mineToday = (c: Commitment) => (x: { member: string; commitment: string; date: string }) => x.member === ME && x.commitment === c.id && x.date === today;
+  return (
+    <>
+      <Board name={s.groupName} crew={{ logs: { [ME]: s }, checkIns: s.checkIns }} members={s.members} mine={ME} commitments={s.commitments}
+        note={samples ? 'Maya, Dre and Theo are samples. This preview page can\'t connect friends. The full app can.' : ''}
+        onCheckIn={(c, on) => update((o) => ({ ...o, checkIns: on ? o.checkIns.filter((x) => !mineToday(c)(x)) : [...o.checkIns, { member: ME, commitment: c.id, date: today }] }))}
+        onDrop={(c) => update((o) => ({ ...o, commitments: o.commitments.filter((x) => x.id !== c.id) }))}>
         <Button label="Add a commitment" onPress={() => setAdding(true)} />
         {samples && <Button kind="quiet" label="Clear samples and start my own" onPress={() => setClearing(true)} />}
-      </View>
-
-      {adding && <AddCommitment onClose={() => setAdding(false)} />}
+      </Board>
+      {adding && <AddCommitment onClose={() => setAdding(false)} onSave={async (c) => { update((o) => ({ ...o, commitments: [...o.commitments, { ...c, id: uid() }] })); return ''; }} />}
       {clearing && (
         <Sheet title="Start your own log?" onClose={() => setClearing(false)}>
           <P>This deletes every workout, goal and group entry on this phone, including anything you added.</P>
           <Button label="Delete and start fresh" onPress={() => { update(() => freshState(today)); setClearing(false); }} />
         </Sheet>
       )}
+    </>
+  );
+}
+
+// ---- Shared by both ---------------------------------------------------------------------------
+
+function Board({ name, crew, members, mine, commitments, note, error = '', header, children, onMember, onCheckIn, onDrop }: {
+  name: string; crew: Crew; members: Member[]; mine: string; commitments: Commitment[]; note: string; error?: string;
+  header?: ReactNode; children: ReactNode; onMember?: (m: Member) => void; onCheckIn: (c: Commitment, on: boolean) => void; onDrop: (c: Commitment) => void;
+}) {
+  const { today } = useStore();
+  const pad = useSafeAreaInsets();
+  const [nudge, setNudge] = useState('');
+  const need = members.length * commitments.reduce((n, c) => n + c.perWeek, 0);
+  const got = members.flatMap((m) => commitments.map((c) => Math.min(c.perWeek, weekStanding(crew, m.id, c, today).count))).reduce((a, b) => a + b, 0);
+  const left = 7 - weekOf(today).indexOf(today);
+  const send = (m: Member, c: Commitment, short: number) => {
+    const text = `Hey ${m.name}, you have ${short} to go on "${c.name}" this week. You've got this!`;
+    // Opens the phone's share sheet, so the message goes out through their own texting app.
+    if (Platform.OS === 'web' && !navigator.share) setNudge(text);
+    else Share.share({ message: text }).catch(() => setNudge(text));
+  };
+  return (
+    <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+      <View style={{ backgroundColor: C.panel, paddingTop: pad.top + 16, paddingHorizontal: 20, paddingBottom: 22, gap: 14 }}>
+        <H color={C.white} size={42}>{name}</H>
+        {need > 0 && (
+          <>
+            <View style={{ height: 22, borderRadius: 11, backgroundColor: C.headTrack, overflow: 'hidden' }}>
+              <View style={{ height: 22, width: `${(got / need) * 100}%`, backgroundColor: C.accent }} />
+            </View>
+            <P color="#d5d9e2">{got} of {need} done together this week. {left} {left === 1 ? 'day' : 'days'} left, counting today.</P>
+          </>
+        )}
+        {!!note && <P size={14} color="#d5d9e2">{note}</P>}
+        {header}
+      </View>
+
+      {onMember && (
+        <View style={{ padding: 20, paddingBottom: 4, gap: 10 }}>
+          <H>Members</H>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            {members.map((m, i) => (
+              <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={`See ${m.name === 'You' ? 'your' : `${m.name}'s`} calendar`} onPress={() => onMember(m)}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.fill, borderRadius: 14, padding: 10, paddingRight: 16, maxWidth: '100%' }}>
+                <Badge name={m.name} i={i} />
+                <View style={{ flexShrink: 1 }}><P bold>{m.name}</P><P size={14} color={C.soft}>{todayLine(crew, m.id, today)}</P></View>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+      {!!error && <View style={{ padding: 20, paddingBottom: 0 }}><Problem text={error} /></View>}
+
+      {commitments.map((c, ci) => {
+        const on = crew.checkIns.some((x) => x.member === mine && x.commitment === c.id && x.date === today);
+        return (
+          <View key={c.id} style={{ padding: 20, gap: 16, backgroundColor: ci % 2 ? C.fill : C.bg }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <H>{c.name}</H>
+                <P size={15} color={C.soft}>{c.perWeek} {c.perWeek === 1 ? 'day' : 'days'} a week each{c.source === 'checkin' ? '' : '. Fills in from your log'}</P>
+              </View>
+              {c.source === 'checkin' && <Button small kind={on ? 'yellow' : 'main'} label={on ? 'Checked in' : 'Check in'} onPress={() => onCheckIn(c, on)} />}
+            </View>
+            {members.map((m, i) => {
+              const w = weekStanding(crew, m.id, c, today);
+              const bad = w.pace === 'at risk' || w.pace === 'missed';
+              return (
+                <View key={m.id} style={{ gap: 8 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 }}>
+                    <Badge name={m.name} i={i} />
+                    <View style={{ flex: 1 }}><P bold>{m.name}</P><P size={15} color={bad ? C.red : C.soft}>{paceText[w.pace]}</P></View>
+                    {m.id !== mine && w.need > 0 && <Button small kind="quiet" label="Nudge" onPress={() => send(m, c, w.need)} />}
+                    <Text style={{ fontFamily: F.big, fontSize: 28, color: C.ink, minWidth: 40, textAlign: 'right' }}>{w.count}/{c.perWeek}</Text>
+                  </View>
+                  <View accessibilityLabel={`${m.name}: ${w.count} of ${c.perWeek}`} style={{ flexDirection: 'row', gap: 5 }}>
+                    {weekOf(today).map((d, j) => (
+                      <View key={d} style={{ flex: 1, height: 26, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: w.hits[j] ? C.main : ci % 2 ? '#dbe0ea' : C.fill, borderWidth: d === today ? 2 : 0, borderColor: C.ink }}>
+                        {w.hits[j] ? <Tick size={14} /> : <Text style={{ fontSize: 13, color: C.soft }}>{dateOf(d).toLocaleDateString('en-US', { weekday: 'narrow' })}</Text>}
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              );
+            })}
+            {(!c.by || c.by === mine) && (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Drop ${c.name}`} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }} onPress={() => onDrop(c)}>
+                <P size={15} color={C.soft} bold>Drop this commitment</P>
+              </Pressable>
+            )}
+          </View>
+        );
+      })}
+      <View style={{ padding: 20, gap: 12 }}>
+        {!commitments.length && <P color={C.soft}>Nothing agreed yet. Add the first thing you'll all hold each other to.</P>}
+        {children}
+      </View>
       {!!nudge && (
         <Sheet title="Send a nudge" onClose={() => setNudge('')}>
-          <P>On a phone, this opens your messages with the text filled in:</P>
-          <View style={{ backgroundColor: C.fill, borderRadius: 14, padding: 16 }}><P size={18}>{nudge}</P></View>
+          <P>Copy this and text it to them:</P>
+          <View style={{ backgroundColor: C.fill, borderRadius: 14, padding: 16 }}><Text selectable style={{ fontSize: 18, color: C.ink }}>{nudge}</Text></View>
         </Sheet>
       )}
     </ScrollView>
   );
 }
+const Badge = ({ name, i }: { name: string; i: number }) => (
+  <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS[i % COLORS.length], alignItems: 'center', justifyContent: 'center' }}>
+    <Text style={{ fontFamily: F.big, fontSize: 20, color: i % COLORS.length === 2 ? C.ink : C.white }}>{[...name][0]?.toUpperCase()}</Text>
+  </View>
+);
+/** The most useful line about someone's day. */
+const todayLine = (crew: Crew, id: string, today: string) => {
+  const d = crew.logs[id]?.days[today];
+  if (d?.finished) return `${d.title || 'Workout'} done`;
+  if (d?.rest) return 'Rest day';
+  if (d?.exercises.length) return `${d.title || 'Workout'} planned`;
+  return crew.logs[id]?.days[addDays(today, -1)]?.finished ? 'Worked out yesterday' : 'Nothing yet today';
+};
 
-function AddCommitment({ onClose }: { onClose: () => void }) {
-  const { update } = useStore();
+function AddCommitment({ onClose, onSave }: { onClose: () => void; onSave: (c: Omit<Commitment, 'id'>) => Promise<string> }) {
   const [source, setSource] = useState<Commitment['source']>('checkin');
   const [name, setName] = useState('');
   const [times, setTimes] = useState('3');
-  const [error, setError] = useState('');
+  const { busy, error, setError, act } = useAction();
   const fallback = { workouts: 'Workouts', goals: 'Hit all daily goals', checkin: '' }[source];
-  const save = () => {
+  const save = async () => {
     const n = num(times), title = name.trim() || fallback;
     if (!title) return setError('Say what everyone is committing to.');
     if (!n || n > 7 || n % 1) return setError('Days a week must be a whole number from 1 to 7.');
-    update((o) => ({ ...o, commitments: [...o.commitments, { id: uid(), name: title, perWeek: n, source }] }));
-    onClose();
+    if (await act(() => onSave({ name: title, perWeek: n, source }))) onClose();
   };
   return (
     <Sheet title="Add a commitment" onClose={onClose}>
       <Choice options={[['checkin', 'Check in'], ['workouts', 'Workouts'], ['goals', 'Daily goals']]} value={source} onChange={setSource} />
-      <P size={15} color={C.soft}>{{ checkin: 'Each person taps Check in on the days they do it.', workouts: 'Counts the days you finish a workout.', goals: 'Counts the days you meet every daily goal.' }[source]}</P>
-      <Field label="What are you all committing to?" value={name} onChangeText={setName} placeholder={fallback || 'No soda'} />
+      <P size={15} color={C.soft}>{{ checkin: 'Each person taps Check in on the days they do it.', workouts: 'Counts the days each person finishes a workout.', goals: 'Counts the days each person meets every daily goal.' }[source]}</P>
+      <Field label="What are you all committing to?" value={name} onChangeText={setName} placeholder={fallback || 'No soda'} maxLength={80} />
       <Field label="Days a week" value={times} onChangeText={setTimes} keyboardType="number-pad" />
-      {!!error && <P color={C.red} bold>{error}</P>}
-      <Button label="Add for the group" onPress={save} />
+      <Problem text={error} />
+      <Button disabled={busy} label="Add for the group" onPress={save} />
     </Sheet>
   );
 }

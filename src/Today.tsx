@@ -6,6 +6,7 @@ import {
   summary, tickSet, uid, weekOf, type Exercise, type Kind,
 } from './logic';
 import { useStore } from './store';
+import { THEMES, type ThemeId } from './themes';
 import { Button, C, Choice, F, Field, H, num, P, Plate, Sheet, Tick } from './ui';
 
 const long = (k: string) => dateOf(k).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
@@ -14,7 +15,7 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
   const { s, today, updateDay } = useStore();
   const pad = useSafeAreaInsets();
   const [editing, setEditing] = useState<Exercise | 'new' | null>(null);
-  const [sheet, setSheet] = useState<'goals' | 'repeat' | null>(null);
+  const [sheet, setSheet] = useState<'goals' | 'repeat' | 'colors' | null>(null);
   const day = s.days[date] ?? emptyDay();
   const goals = goalsOn(s, date);
   const score = goalScore(s, date);
@@ -26,17 +27,21 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
-      <View style={{ backgroundColor: C.blue, paddingTop: pad.top + 16, paddingBottom: 20 }}>
+      <View style={{ backgroundColor: C.head, paddingTop: pad.top + 16, paddingBottom: 20 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12 }}>
           <View style={{ flex: 1, gap: 4 }}>
-            <H color={C.white} size={42}>{name}</H>
-            <P color={C.pale}>
+            <H color={C.onHead} size={42}>{name}</H>
+            <P color={C.headPale}>
               {future ? 'Plan ahead' : score.total === 0 ? 'No goals set for this day' : `${score.met} of ${score.total} goals met`}
               {run > 1 ? `. ${run}-day streak` : ''}
             </P>
           </View>
-          <Plate size={104} part={score.total ? score.met / score.total : 0} label={`${score.met}/${score.total}`}
-            ink={C.white} track={C.deep} color={C.yellow} fullInk={C.ink} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Change colors" onPress={() => setSheet('colors')}
+            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.headTrack, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+            {[C.onHead, C.accent, C.headPale].map((x, i) => <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: x }} />)}
+          </Pressable>
+          <Plate size={96} part={score.total ? score.met / score.total : 0} label={`${score.met}/${score.total}`}
+            ink={C.onHead} track={C.headTrack} color={C.accent} fullInk={C.onAccent} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 18, paddingHorizontal: 8 }}>
           <Week label="Previous week" sign="‹" onPress={() => setDate(addDays(date, -7))} />
@@ -45,9 +50,9 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
             return (
               <Pressable key={d} accessibilityRole="button" accessibilityLabel={long(d)} aria-selected={on} onPress={() => setDate(d)}
                 style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 12, backgroundColor: on ? C.white : 'transparent' }}>
-                <Text style={{ fontSize: 13, color: on ? C.ink : C.pale }}>{dateOf(d).toLocaleDateString('en-US', { weekday: 'narrow' })}</Text>
-                <Text style={{ fontFamily: F.big, fontSize: 22, color: on ? C.ink : C.white }}>{dateOf(d).getDate()}</Text>
-                <View style={{ width: 7, height: 7, borderRadius: 4, marginTop: 2, backgroundColor: g.all ? C.yellow : 'transparent', borderWidth: g.all && on ? 1 : 0, borderColor: C.ink }} />
+                <Text style={{ fontSize: 13, color: on ? C.ink : C.headPale }}>{dateOf(d).toLocaleDateString('en-US', { weekday: 'narrow' })}</Text>
+                <Text style={{ fontFamily: F.big, fontSize: 22, color: on ? C.ink : C.onHead }}>{dateOf(d).getDate()}</Text>
+                <View style={{ width: 7, height: 7, borderRadius: 4, marginTop: 2, backgroundColor: g.all ? C.accent : 'transparent', borderWidth: g.all && on ? 1 : 0, borderColor: C.ink }} />
               </Pressable>
             );
           })}
@@ -71,15 +76,15 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${e.name}`} onPress={() => setEditing(e)}
                   style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44 }}>
                   <View style={{ flex: 1 }}><P size={18} bold>{e.name}</P><P size={15} color={C.soft}>{summary(e)}</P></View>
-                  <P size={15} color={C.blue} bold>Edit</P>
+                  <P size={15} color={C.link} bold>Edit</P>
                 </Pressable>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   {e.sets.map((x, i) => (
                     <Pressable key={i} disabled={future} accessibilityRole="checkbox" aria-checked={x.done} aria-disabled={future}
                       accessibilityLabel={`${e.name} set ${i + 1}`} onPress={() => updateDay(date, (d) => tickSet(d, e.id, i))}
-                      style={{ minWidth: 68, height: 50, borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: x.done ? C.blue : C.fill }}>
+                      style={{ minWidth: 68, height: 50, borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: x.done ? C.main : C.fill }}>
                       {x.done && <Tick />}
-                      <Text style={{ fontFamily: F.big, fontSize: 21, color: x.done ? C.white : C.ink }}>
+                      <Text style={{ fontFamily: F.big, fontSize: 21, color: x.done ? C.onMain : C.ink }}>
                         {e.kind === 'cardio' ? `${x.a} min` : x.b ? `${x.a} × ${x.b}` : `${x.a}`}
                       </Text>
                     </Pressable>
@@ -151,6 +156,7 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
             setEditing(null);
           }} />
       )}
+      {sheet === 'colors' && <Colors onClose={() => setSheet(null)} />}
       {sheet === 'goals' && <Goals onClose={() => setSheet(null)} />}
       {sheet === 'repeat' && (
         <Sheet title="Repeat a workout" onClose={() => setSheet(null)}>
@@ -172,7 +178,7 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
 
 const Week = ({ label, sign, onPress }: { label: string; sign: string; onPress: () => void }) => (
   <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 30, height: 60, alignItems: 'center', justifyContent: 'center' }}>
-    <Text style={{ color: C.white, fontSize: 28 }}>{sign}</Text>
+    <Text style={{ color: C.onHead, fontSize: 28 }}>{sign}</Text>
   </Pressable>
 );
 const Step = ({ label, sign, onPress }: { label: string; sign: string; onPress: () => void }) => (
@@ -215,6 +221,27 @@ function ExerciseSheet({ exercise, onClose, onSave, onRemove }: {
       {!!error && <P color={C.red} bold>{error}</P>}
       <Button label={exercise ? 'Save' : 'Add to workout'} onPress={save} />
       {exercise && <Button kind="danger" label="Remove exercise" onPress={() => onRemove(exercise.id)} />}
+    </Sheet>
+  );
+}
+
+function Colors({ onClose }: { onClose: () => void }) {
+  const { theme, setTheme } = useStore();
+  return (
+    <Sheet title="App colors" onClose={onClose}>
+      {(Object.keys(THEMES) as ThemeId[]).map((id) => {
+        const t = THEMES[id], on = id === theme;
+        return (
+          <Pressable key={id} accessibilityRole="radio" aria-checked={on} accessibilityLabel={t.name} onPress={() => setTheme(id)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, borderRadius: 14, padding: 10, borderWidth: 2, borderColor: on ? C.ink : C.line }}>
+            <View style={{ flexDirection: 'row', borderRadius: 8, overflow: 'hidden' }}>
+              {[t.head, t.main, t.accent].map((x, i) => <View key={i} style={{ width: 30, height: 38, backgroundColor: x }} />)}
+            </View>
+            <View style={{ flex: 1 }}><P size={18} bold>{t.name}</P></View>
+            {on && <Tick color={C.ink} size={22} />}
+          </Pressable>
+        );
+      })}
     </Sheet>
   );
 }

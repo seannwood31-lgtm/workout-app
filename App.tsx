@@ -21,7 +21,7 @@ function Main() {
   const [picked, setPicked] = useState<string | null>(null);
   const setDate = (d: string) => setPicked(d === today ? null : d);
   return (
-    <View style={{ flex: 1, alignItems: 'center', backgroundColor: C.deep }}>
+    <View style={{ flex: 1, alignItems: 'center', backgroundColor: C.headTrack }}>
       <StatusBar style={tab === 'calendar' || tab === 'body' ? 'dark' : 'light'} />
       <View style={{ flex: 1, width: '100%', maxWidth: WIDTH, backgroundColor: C.bg }}>
         <View style={{ flex: 1 }}>
@@ -35,8 +35,8 @@ function Main() {
             <Pressable key={id} accessibilityRole="tab" aria-selected={tab === id}
               onPress={() => { if (id === 'today') setPicked(null); setTab(id); }}
               style={{ flex: 1, alignItems: 'center', paddingVertical: 9, gap: 2 }}>
-              <Icon name={id} color={tab === id ? C.blue : C.soft} />
-              <Text style={{ fontSize: 13, fontWeight: '600', color: tab === id ? C.blue : C.soft }}>{label}</Text>
+              <Icon name={id} color={tab === id ? C.link : C.soft} />
+              <Text style={{ fontSize: 13, fontWeight: '600', color: tab === id ? C.link : C.soft }}>{label}</Text>
             </Pressable>
           ))}
         </View>

@@ -1,0 +1,90 @@
+// Decides what to send and what to keep when this phone and the server differ. Pure, no React.
+import { emptyDay, type Day, type Exercise, type Goal, type State } from './logic.ts';
+import type { Best, Profile } from './strength.ts';
+
+/** Only you can read these; the group never sees them. */
+export type PrivateData = { profile: Profile | null; bests: Record<string, Best>; notes: Record<string, string> };
+/** Your side of the server. goals is null before the account has saved anything. */
+export type Remote = { goals: Goal[] | null; days: Record<string, Day>; priv: PrivateData | null };
+
+/** Things to send: 'goals', 'private', or 'day:2026-12-30'. */
+export const changes = (a: State, b: State): string[] => {
+  const out: string[] = [];
+  if (a.goals !== b.goals) out.push('goals');
+  let priv = a.profile !== b.profile || a.bests !== b.bests;
+  if (a.days !== b.days)
+    for (const d of new Set([...Object.keys(a.days), ...Object.keys(b.days)]))
+      if (a.days[d] !== b.days[d]) {
+        out.push(`day:${d}`);
+        if ((a.days[d]?.note ?? '') !== (b.days[d]?.note ?? '')) priv = true;
+      }
+  if (priv) out.push('private');
+  return out;
+};
+
+/** A day as the group sees it, without the note. */
+export const sharedDay = (d: Day): Omit<Day, 'note'> => {
+  const { note: _, ...rest } = d;
+  return rest;
+};
+export const privateData = (s: State): PrivateData => ({
+  profile: s.profile, bests: s.bests,
+  notes: Object.fromEntries(Object.entries(s.days).filter(([, d]) => d.note).map(([k, d]) => [k, d.note])),
+});
+
+/** The server's copy wins, except for things changed here and not sent yet. */
+export const merge = (s: State, r: Remote, unsent: Iterable<string>): State => {
+  const mine = new Set(unsent);
+  const notes = mine.has('private') ? null : r.priv?.notes ?? null;
+  const days: Record<string, Day> = {};
+  for (const d of new Set([...Object.keys(s.days), ...Object.keys(r.days), ...Object.keys(notes ?? {})])) {
+    const base = mine.has(`day:${d}`) || !r.days[d] ? s.days[d] ?? emptyDay() : r.days[d];
+    days[d] = { ...base, note: notes ? notes[d] ?? '' : s.days[d]?.note ?? '' };
+  }
+  return {
+    ...s, days,
+    goals: mine.has('goals') || !r.goals ? s.goals : r.goals,
+    profile: mine.has('private') || !r.priv ? s.profile : r.priv.profile,
+    bests: mine.has('private') || !r.priv ? s.bests : r.priv.bests,
+  };
+};
+
+/** On first sign-in, everything already on the phone that the account doesn't have. */
+export const firstUpload = (s: State, r: Remote): string[] => [
+  ...(r.goals ? [] : ['goals']),
+  ...(r.priv ? [] : ['private']),
+  ...Object.keys(s.days).filter((d) => !r.days[d]).map((d) => `day:${d}`),
+];
+
+// Group mates' rows come from other people's phones, so their shape is checked before use.
+const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
+const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+const str = (x: unknown, max = 80) => (typeof x === 'string' ? x.slice(0, max) : '');
+const numb = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0);
+export const readDay = (x: unknown): Day => {
+  const d = obj(x);
+  return {
+    title: str(d.title), finished: d.finished === true, rest: d.rest === true, note: '',
+    progress: Object.fromEntries(Object.entries(obj(d.progress)).map(([k, v]) => [k, numb(v)])),
+    exercises: list(d.exercises).slice(0, 50).map((y, i): Exercise => {
+      const e = obj(y);
+      return {
+        id: str(e.id) || String(i), name: str(e.name) || 'Exercise', kind: e.kind === 'cardio' ? 'cardio' : 'strength',
+        sets: list(e.sets).slice(0, 20).map((z) => { const q = obj(z); return { a: numb(q.a), b: numb(q.b), done: q.done === true }; }),
+      };
+    }),
+  };
+};
+export const readGoals = (x: unknown): Goal[] =>
+  list(x).slice(0, 200).map((y, i) => {
+    const g = obj(y);
+    return {
+      id: str(g.id) || String(i), name: str(g.name) || 'Goal', target: numb(g.target) || 1, unit: str(g.unit, 20), step: numb(g.step) || 1,
+      from: str(g.from, 10), ...(g.until ? { until: str(g.until, 10) } : {}), ...(g.workout === true ? { workout: true } : {}),
+    };
+  });
+/** Accepts a whole invite link or just its code. */
+export const inviteCode = (text: string): string | null => {
+  const t = text.trim();
+  return (t.match(/[?&]join=([0-9a-f]{12})\b/i) ?? t.match(/^([0-9a-f]{12})$/i))?.[1].toLowerCase() ?? null;
+};

@@ -26,13 +26,17 @@ export type Goal = {
   from: string;
   until?: string;
 };
-export type Member = { id: string; name: string; color: string; sample?: boolean };
+/** The part of a person's data their group can see. */
+export type Log = { days: Record<string, Day>; goals: Goal[] };
+export type Member = { id: string; name: string; sample?: boolean };
 export type Commitment = {
   id: string;
   name: string;
   perWeek: number;
   /** workouts and goals fill in from your log; checkin is ticked by hand. */
   source: 'workouts' | 'goals' | 'checkin';
+  /** Who added it, when that is known. Only they can drop it. */
+  by?: string;
 };
 export type CheckIn = { member: string; commitment: string; date: string };
 export type State = {
@@ -79,20 +83,20 @@ export const monthGrid = (year: number, month: number): (string | null)[][] => {
   return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
 };
 
-export const goalsOn = (s: State, date: string): Goal[] =>
+export const goalsOn = (s: Log, date: string): Goal[] =>
   s.goals.filter(
     (g) => g.from <= date && (!g.until || date <= g.until) && !(g.workout && s.days[date]?.rest),
   );
 export const progressOf = (day: Day | undefined, g: Goal) =>
   g.workout ? (day?.finished ? 1 : 0) : day?.progress[g.id] ?? 0;
-export const goalScore = (s: State, date: string) => {
+export const goalScore = (s: Log, date: string) => {
   const goals = goalsOn(s, date);
   const met = goals.filter((g) => progressOf(s.days[date], g) >= g.target).length;
   return { met, total: goals.length, all: goals.length > 0 && met === goals.length };
 };
 
 /** Days in a row with every goal met. Today only adds to it; it can't break it until it is over. */
-export const streak = (s: State, today: string) => {
+export const streak = (s: Log, today: string) => {
   let n = goalScore(s, today).all ? 1 : 0;
   for (let d = addDays(today, -1); ; d = addDays(d, -1)) {
     const g = goalScore(s, d);
@@ -103,15 +107,18 @@ export const streak = (s: State, today: string) => {
   }
 };
 
-export const hitOn = (s: State, member: string, c: Commitment, date: string): boolean => {
-  if (member === ME && c.source === 'workouts') return !!s.days[date]?.finished;
-  if (member === ME && c.source === 'goals') return goalScore(s, date).all;
-  return s.checkIns.some((x) => x.member === member && x.commitment === c.id && x.date === date);
+/** What everyone in a group agreed to and did. Sample members have no log, only check-ins. */
+export type Crew = { logs: Record<string, Log | undefined>; checkIns: CheckIn[] };
+export const hitOn = (crew: Crew, member: string, c: Commitment, date: string): boolean => {
+  const log = crew.logs[member];
+  if (log && c.source === 'workouts') return !!log.days[date]?.finished;
+  if (log && c.source === 'goals') return goalScore(log, date).all;
+  return crew.checkIns.some((x) => x.member === member && x.commitment === c.id && x.date === date);
 };
 
 export type Pace = 'done' | 'on track' | 'at risk' | 'missed';
-export const weekStanding = (s: State, member: string, c: Commitment, today: string) => {
-  const hits = weekOf(today).map((d) => d <= today && hitOn(s, member, c, d));
+export const weekStanding = (crew: Crew, member: string, c: Commitment, today: string) => {
+  const hits = weekOf(today).map((d) => d <= today && hitOn(crew, member, c, d));
   const count = hits.filter(Boolean).length;
   const need = c.perWeek - count;
   const i = weekOf(today).indexOf(today);

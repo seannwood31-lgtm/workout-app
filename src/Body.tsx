@@ -5,14 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { uid } from './logic';
 import { useStore } from './store';
 import { BEATS, levelName, LEVELS, LIFTS, PARTS, partRating, rate, suggestWeight, type Move, type Part } from './strength';
+import { mix, shades } from './themes';
 import { Button, C, Choice, F, Field, H, num, P, Sheet, WIDTH } from './ui';
 
-const SHADES = ['#c2d0fa', '#8fa9f3', '#5479e6', '#1746d1', '#0a2270'];
 const UNRATED = '#d9dce3';
 const SHORT = ['Beginner', 'Novice', 'Interm.', 'Advanced', 'Elite'];
 /** Drawn, but not something you train here. */
 const PLAIN: Slug[] = ['head', 'neck', 'hands', 'feet', 'knees', 'ankles'];
-const shade = (level: number | undefined) => (level === undefined ? UNRATED : level < 0 ? '#e6ecfd' : SHADES[level]);
+const shade = (level: number | undefined) => (level === undefined ? UNRATED : level < 0 ? mix(C.main, C.white, 0.9) : shades(C.main)[level]);
 
 export function Body() {
   const { s } = useStore();
@@ -53,7 +53,7 @@ export function Body() {
         <View style={{ flexDirection: 'row', gap: 3 }}>
           {LEVELS.map((l, i) => (
             <View key={l} style={{ flex: 1, gap: 4 }}>
-              <View style={{ height: 12, backgroundColor: SHADES[i], borderRadius: 3 }} />
+              <View style={{ height: 12, backgroundColor: shades(C.main)[i], borderRadius: 3 }} />
               <Text numberOfLines={1} style={{ fontSize: 13, color: C.soft, textAlign: 'center' }}>{SHORT[i]}</Text>
             </View>
           ))}
@@ -143,7 +143,7 @@ function LiftRating({ id }: { id: string }) {
         <View style={{ flexDirection: 'row', gap: 3 }}>
           {r.targets.map((t, i) => (
             <View key={i} style={{ flex: 1, gap: 4 }}>
-              <View style={{ height: 14, borderRadius: 3, backgroundColor: i <= r.level ? C.blue : '#d3d8e2' }} />
+              <View style={{ height: 14, borderRadius: 3, backgroundColor: i <= r.level ? C.main : '#d3d8e2' }} />
               <Text style={{ fontFamily: F.big, fontSize: 19, textAlign: 'center', color: C.ink }}>{t}</Text>
               <Text numberOfLines={1} style={{ fontSize: 13, letterSpacing: -0.3, textAlign: 'center', color: C.soft }}>{SHORT[i]}</Text>
             </View>

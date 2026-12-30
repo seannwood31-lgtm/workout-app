@@ -40,7 +40,7 @@ test('ticking the last set finishes, unticking reopens', () => {
 });
 test('weekly pace', () => {
   const s = base(), c = s.commitments[0]; // 4 a week
-  const at = (d: string) => L.weekStanding(s, L.ME, c, d).pace;
+  const at = (d: string) => L.weekStanding({ logs: { [L.ME]: s }, checkIns: s.checkIns }, L.ME, c, d).pace;
   assert.equal(at('2026-12-30'), 'on track'); // Wed, 5 days for 4
   assert.equal(at('2026-12-31'), 'at risk');
   assert.equal(at('2027-01-01'), 'missed');

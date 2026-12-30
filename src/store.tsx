@@ -1,48 +1,195 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppState, Platform } from 'react-native';
+import { db, explain, pullGroup, pullMine, push, rpc, type Group } from './cloud';
+import { DEMO } from './config';
 import { emptyDay, keyOf, type Day, type State } from './logic';
-import { sampleState } from './seed';
+import { freshState, sampleState } from './seed';
+import { isTheme, type ThemeId } from './themes';
+import { setColors } from './ui';
+import { changes, firstUpload, inviteCode, merge } from './sync';
 
-const KEY = 'workout-app/v1';
+const KEY = DEMO ? 'workout-app/v1' : 'workout-app/v2';
+const SYNC = 'workout-app/sync', INVITE = 'workout-app/invite', THEME = 'workout-app/theme';
+/** Who this phone's data belongs to, and what they changed that hasn't been sent. */
+type Saved = { user: string | null; name: string; unsent: string[] };
+export type Me = { id: string; name: string };
 type Ctx = {
   s: State;
   today: string;
   update: (fn: (s: State) => State) => void;
   updateDay: (date: string, fn: (d: Day) => Day) => void;
+  theme: ThemeId;
+  setTheme: (id: ThemeId) => void;
+  /** null until signed in. Always null in the demo. */
+  me: Me | null;
+  group: Group | null;
+  /** True once the server has answered, so an empty group really is empty. */
+  synced: boolean;
+  /** Why the last sync failed, or ''. */
+  offline: string;
+  invite: string | null;
+  setInvite: (code: string | null) => void;
+  /** Sends what changed here, then reads what changed elsewhere. Resolves to the problem, or ''. */
+  sync: () => Promise<string>;
+  signUp: (name: string, email: string, password: string) => Promise<string>;
+  signIn: (email: string, password: string) => Promise<string>;
+  signOut: () => Promise<string>;
+  deleteAccount: () => Promise<string>;
 };
 const StoreContext = createContext<Ctx | null>(null);
 export const useStore = () => useContext(StoreContext)!;
 
+const start = (today: string) => (DEMO ? sampleState(today) : freshState(today));
+const read = async <T,>(key: string): Promise<T | null> => {
+  try { const raw = await AsyncStorage.getItem(key); return raw ? (JSON.parse(raw) as T) : null; } catch { return null; }
+};
+const write = (key: string, v: unknown) => { AsyncStorage.setItem(key, JSON.stringify(v)).catch(() => {}); };
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [s, setS] = useState<State | null>(null);
   const [today, setToday] = useState(() => keyOf(new Date()));
-  const loaded = useRef(false);
+  const [me, setMe] = useState<Me | null>(null);
+  const [group, setGroup] = useState<Group | null>(null);
+  const [synced, setSynced] = useState(false);
+  const [theme, setThemeState] = useState<ThemeId>('plates');
+  const [offline, setOffline] = useState('');
+  const [invite, setInviteState] = useState<string | null>(null);
+  // The latest values, for code that runs after an await.
+  const now = useRef<State | null>(null);
+  const saved = useRef<Saved>({ user: null, name: '', unsent: [] });
+  const queue = useRef<Promise<string>>(Promise.resolve(''));
+  /** Signed in, so keep trying even if the first sync failed. */
+  const active = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const put = useCallback((next: State) => { now.current = next; setS(next); write(KEY, next); }, []);
+  const keep = useCallback((next: Saved) => { saved.current = next; write(SYNC, next); }, []);
+  const setTheme = useCallback((id: ThemeId) => { setColors(id); setThemeState(id); write(THEME, id); }, []);
+  const setInvite = useCallback((code: string | null) => { setInviteState(code); write(INVITE, code); }, []);
+
+  const once = useCallback(async () => {
+    const { data: { session }, error } = await db!.auth.getSession();
+    if (error) throw error;
+    if (!session || !now.current) { setMe(null); active.current = false; return; }
+    active.current = true;
+    const id = session.user.id;
+    // A different person signed in: their account replaces what was on the phone.
+    if (saved.current.user && saved.current.user !== id) {
+      put(freshState(keyOf(new Date()))); keep({ user: null, name: '', unsent: [] }); setGroup(null);
+    }
+    let mine = await pullMine(id);
+    if (mine.name === null) {
+      const name = String(session.user.user_metadata?.name ?? '').trim().slice(0, 40) || 'New member';
+      const made = await db!.from('people').upsert({ id, name });
+      if (made.error) throw made.error;
+      mine = { ...mine, name };
+    }
+    keep({ user: id, name: mine.name!, unsent: saved.current.user === id ? saved.current.unsent : firstUpload(now.current, mine) });
+    put(merge(now.current, mine, saved.current.unsent));
+    setMe({ id, name: mine.name! });
+    const sending = saved.current.unsent, was = now.current;
+    if (sending.length) {
+      await push(id, was, sending);
+      // Anything edited while that was on its way still has to go.
+      keep({ ...saved.current, unsent: [...new Set([...saved.current.unsent.filter((k) => !sending.includes(k)), ...changes(was, now.current!)])] });
+    }
+    setGroup(await pullGroup(keyOf(new Date())));
+    setSynced(true); setOffline('');
+  }, [keep, put]);
+
+  /** One at a time, in order. */
+  const sync = useCallback(() => {
+    if (!db) return Promise.resolve('');
+    const attempt = async () => {
+      try { await once(); return ''; } catch (e) {
+        // A brand-new session can reach the database before its clock accepts it.
+        if (!/jwt/i.test(String((e as { message?: string }).message))) throw e;
+        await new Promise((r) => setTimeout(r, 1500));
+        await once();
+        return '';
+      }
+    };
+    queue.current = queue.current.then(attempt).catch((e) => { const why = explain(e); setOffline(why); return why; });
+    return queue.current;
+  }, [once]);
 
   useEffect(() => {
-    AsyncStorage.getItem(KEY)
-      .then((raw) => setS(raw ? (JSON.parse(raw) as State) : sampleState(keyOf(new Date()))))
-      .catch(() => setS(sampleState(keyOf(new Date()))));
-  }, []);
+    (async () => {
+      const [state, old, code, look] = await Promise.all([read<State>(KEY), read<Saved>(SYNC), read<string>(INVITE), read<string>(THEME)]);
+      if (isTheme(look)) { setColors(look); setThemeState(look); }
+      // Signed in last time: show that at once, even with no connection.
+      if (old) { saved.current = old; if (old.user) setMe({ id: old.user, name: old.name }); }
+      if (code) setInviteState(code);
+      if (Platform.OS === 'web' && db) {
+        const linked = inviteCode(window.location.search);
+        if (linked) { setInvite(linked); window.history.replaceState(null, '', window.location.pathname); }
+      }
+      const first = state ?? start(keyOf(new Date()));
+      now.current = first; setS(first);
+      sync();
+    })();
+  }, [setInvite, sync]);
 
-  useEffect(() => {
-    if (!s) return;
-    // The first value is what was just read, so there is nothing to save yet.
-    if (!loaded.current) { loaded.current = true; return; }
-    AsyncStorage.setItem(KEY, JSON.stringify(s)).catch(() => {});
-  }, [s]);
-
-  // The app can stay open past midnight.
+  // The app can stay open past midnight, and group mates log while it is open.
   useEffect(() => {
     const tick = () => setToday(keyOf(new Date()));
-    const timer = setInterval(tick, 60_000);
-    const sub = AppState.addEventListener('change', tick);
-    return () => { clearInterval(timer); sub.remove(); };
-  }, []);
+    const clock = setInterval(tick, 60_000);
+    const poll = setInterval(() => { if (AppState.currentState === 'active' && active.current) sync(); }, 30_000);
+    const sub = AppState.addEventListener('change', (st) => {
+      tick();
+      if (!db) return;
+      if (st === 'active') { db.auth.startAutoRefresh(); if (active.current) sync(); }
+      else if (Platform.OS !== 'web') db.auth.stopAutoRefresh();
+    });
+    return () => { clearInterval(clock); clearInterval(poll); sub.remove(); };
+  }, [sync]);
 
   if (!s) return null;
-  const update: Ctx['update'] = (fn) => setS((old) => fn(old!));
+
+  const update: Ctx['update'] = (fn) => {
+    const before = now.current!, next = fn(before);
+    put(next);
+    if (!saved.current.user) return;
+    keep({ ...saved.current, unsent: [...new Set([...saved.current.unsent, ...changes(before, next)])] });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(sync, 1500);
+  };
   const updateDay: Ctx['updateDay'] = (date, fn) =>
     update((old) => ({ ...old, days: { ...old.days, [date]: fn(old.days[date] ?? emptyDay()) } }));
-  return <StoreContext.Provider value={{ s, today, update, updateDay }}>{children}</StoreContext.Provider>;
+
+  const forget = () => {
+    clearTimeout(timer.current);
+    keep({ user: null, name: '', unsent: [] });
+    put(freshState(today)); setMe(null); setGroup(null); setSynced(false); setOffline('');
+  };
+  const signIn: Ctx['signIn'] = async (email, password) => {
+    const { error } = await db!.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) return explain(error);
+    return sync();
+  };
+  const signUp: Ctx['signUp'] = async (name, email, password) => {
+    const { data, error } = await db!.auth.signUp({ email: email.trim(), password, options: { data: { name: name.trim() } } });
+    if (error) return explain(error);
+    if (!data.session) return 'Open the email we sent you and confirm your address, then sign in.';
+    return sync();
+  };
+  const signOut: Ctx['signOut'] = async () => {
+    await sync();
+    if (saved.current.unsent.length) return "Some changes haven't been saved online yet. Connect to the internet, then sign out.";
+    await db!.auth.signOut({ scope: 'local' });
+    forget();
+    return '';
+  };
+  const deleteAccount: Ctx['deleteAccount'] = async () => {
+    try { await rpc('delete_account'); } catch (e) { return explain(e); }
+    await db!.auth.signOut({ scope: 'local' }).catch(() => {});
+    forget();
+    return '';
+  };
+  return (
+    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, invite, setInvite, sync, signUp, signIn, signOut, deleteAccount }}>
+      {children}
+    </StoreContext.Provider>
+  );
 }

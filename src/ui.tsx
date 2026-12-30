@@ -5,17 +5,19 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { THEMES, type Theme, type ThemeId } from './themes';
 
-// Colours of competition bumper plates: blue leads, yellow marks progress, red marks trouble.
+/** Every color in the app. setColors swaps the themed ones in place, then the store redraws. */
 export const C = {
-  blue: '#1746d1', deep: '#0d2f98', yellow: '#ffc91f', red: '#d3222a', ink: '#15171c',
-  soft: '#585e6b', line: '#dfe2e8', bg: '#ffffff', fill: '#eef1f6', white: '#ffffff', pale: '#c9d6ff',
+  ...(THEMES.plates as Theme), red: '#d3222a', ink: '#15171c',
+  soft: '#585e6b', line: '#dfe2e8', bg: '#ffffff', fill: '#eef1f6', white: '#ffffff',
 };
+export const setColors = (id: ThemeId) => { Object.assign(C, THEMES[id]); };
 export const F = { big: 'BarlowCondensed_700Bold' };
 export const WIDTH = 480;
 
 /** A weight plate that fills around its rim as goals are met. */
-export function Plate({ size, part, label, ink = C.ink, track = C.line, color = C.blue, full = color, fullInk = C.white, ring }: {
+export function Plate({ size, part, label, ink = C.ink, track = C.line, color = C.main, full = color, fullInk = C.onMain, ring }: {
   size: number; part: number; label?: string; ink?: string; track?: string; color?: string; full?: string; fullInk?: string; ring?: boolean;
 }) {
   const w = size * 0.13, r = size / 2 - w / 2 - 1, len = 2 * Math.PI * r, all = part >= 1;
@@ -40,7 +42,7 @@ export function Plate({ size, part, label, ink = C.ink, track = C.line, color = 
   );
 }
 
-export const Tick = ({ color = C.white, size = 18 }) => (
+export const Tick = ({ color = C.onMain, size = 18 }) => (
   <Svg width={size} height={size} viewBox="0 0 20 20"><Path d="M4 10.5l4 4 8-9" stroke={color} strokeWidth={3} fill="none" strokeLinecap="round" strokeLinejoin="round" /></Svg>
 );
 const icons = {
@@ -63,8 +65,8 @@ export const P = ({ children, color = C.ink, size = 16, bold }: { children: Reac
 export function Button({ label, onPress, kind = 'main', small, disabled }: {
   label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'yellow' | 'danger'; small?: boolean; disabled?: boolean;
 }) {
-  const bg = { main: C.blue, quiet: C.fill, yellow: C.yellow, danger: C.fill }[kind];
-  const ink = { main: C.white, quiet: C.ink, yellow: C.ink, danger: C.red }[kind];
+  const bg = { main: C.main, quiet: C.fill, yellow: C.accent, danger: C.fill }[kind];
+  const ink = { main: C.onMain, quiet: C.ink, yellow: C.onAccent, danger: C.red }[kind];
   return (
     <Pressable accessibilityRole="button" aria-disabled={disabled} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [ui.button, { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.75 : 1 }, small && { paddingHorizontal: 14 }]}>
@@ -75,7 +77,7 @@ export function Button({ label, onPress, kind = 'main', small, disabled }: {
 
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   return (
-    <View style={{ gap: 6, flex: props.multiline ? undefined : 1 }}>
+    <View style={{ gap: 6, flexGrow: props.multiline ? 0 : 1, flexShrink: 1, flexBasis: 'auto' }}>
       <P size={14} color={C.soft} bold>{label}</P>
       <TextInput accessibilityLabel={label} placeholderTextColor="#6d7380" {...props} style={[ui.input, props.multiline && { minHeight: 80, textAlignVertical: 'top' }]} />
     </View>

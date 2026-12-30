@@ -1,0 +1,103 @@
+// Every call to the online database.
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { DEMO, SUPABASE_KEY, SUPABASE_URL } from './config';
+import { addDays, type CheckIn, type Commitment, type Day, type Log, type State } from './logic';
+import { privateData, readDay, readGoals, sharedDay, type PrivateData, type Remote } from './sync';
+
+export const db: SupabaseClient | null = DEMO ? null : createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+});
+export type Group = {
+  id: string; name: string; code: string; owner: string;
+  members: { id: string; name: string }[];
+  commitments: Commitment[];
+  checkIns: CheckIn[];
+  logs: Record<string, Log>;
+};
+const must = <T>(r: { data: T; error: { message: string } | null }): T => {
+  if (r.error) throw r.error;
+  return r.data;
+};
+
+const PAGE = 1000;
+async function pages<T>(fetch: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
+  const all: T[] = [];
+  for (;;) {
+    const got = must(await fetch(all.length, all.length + PAGE - 1)) ?? [];
+    all.push(...got);
+    if (got.length < PAGE) return all;
+  }
+}
+
+export async function pullMine(id: string): Promise<Remote & { name: string | null }> {
+  const [person, priv, days] = await Promise.all([
+    db!.from('people').select('name, goals').eq('id', id).maybeSingle().then(must),
+    db!.from('private_details').select('data').eq('id', id).maybeSingle().then(must),
+    pages<{ date: string; data: unknown }>((a, b) => db!.from('days').select('date, data').eq('user_id', id).order('date').range(a, b)),
+  ]);
+  const p = priv?.data as Partial<PrivateData> | undefined;
+  return {
+    name: person?.name ?? null,
+    // A new account's row starts with an empty list, before this phone has sent its goals.
+    goals: person && (person.goals as unknown[]).length ? readGoals(person.goals) : null,
+    days: Object.fromEntries(days.map((d) => [d.date, readDay(d.data)])),
+    priv: p ? { profile: p.profile ?? null, bests: p.bests ?? {}, notes: p.notes ?? {} } : null,
+  };
+}
+
+/** Sends the named changes. Safe to repeat. */
+export async function push(id: string, s: State, keys: string[]) {
+  const days = keys.filter((k) => k.startsWith('day:')).map((k) => k.slice(4)).filter((d) => s.days[d]);
+  for (let i = 0; i < days.length; i += 200)
+    must(await db!.from('days').upsert(days.slice(i, i + 200).map((date) => ({ user_id: id, date, data: sharedDay(s.days[date]) }))));
+  if (keys.includes('goals')) must(await db!.from('people').update({ goals: s.goals }).eq('id', id));
+  if (keys.includes('private')) must(await db!.from('private_details').upsert({ id, data: privateData(s) }));
+}
+
+export async function pullGroup(today: string): Promise<Group | null> {
+  const g = must(await db!.from('groups').select('id, name, code, owner').maybeSingle());
+  if (!g) return null;
+  const since = addDays(today, -92);
+  const members = must(await db!.from('group_members').select('user_id, people(name, goals)').eq('group_id', g.id).order('joined_at')) ?? [];
+  const ids = members.map((m) => m.user_id as string);
+  const [commitments, checks, days] = await Promise.all([
+    db!.from('commitments').select('id, name, per_week, source, created_by').eq('group_id', g.id).order('created_at').then(must),
+    pages<{ commitment_id: string; user_id: string; date: string }>((a, b) =>
+      db!.from('check_ins').select('commitment_id, user_id, date').gte('date', addDays(today, -7)).order('date').order('user_id').order('commitment_id').range(a, b)),
+    pages<{ user_id: string; date: string; data: unknown }>((a, b) =>
+      db!.from('days').select('user_id, date, data').in('user_id', ids).gte('date', since).order('date').order('user_id').range(a, b)),
+  ]);
+  const logs: Record<string, Log> = {}, list: Group['members'] = [];
+  for (const m of members) {
+    const p = m.people as unknown as { name: string; goals: unknown } | null;
+    if (!p) continue;
+    list.push({ id: m.user_id, name: p.name });
+    logs[m.user_id] = { goals: readGoals(p.goals), days: {} as Record<string, Day> };
+  }
+  for (const d of days) if (logs[d.user_id]) logs[d.user_id].days[d.date] = readDay(d.data);
+  return {
+    ...g, members: list, logs,
+    commitments: (commitments ?? []).map((c) => ({ id: c.id, name: c.name, perWeek: c.per_week, source: c.source, by: c.created_by })),
+    checkIns: checks.map((c) => ({ commitment: c.commitment_id, member: c.user_id, date: c.date })),
+  };
+}
+
+export const rpc = async (name: string, args?: Record<string, string>) => must(await db!.rpc(name, args));
+export const run = async (q: PromiseLike<{ data: unknown; error: { message: string } | null }>) => { must(await q); };
+
+/** Turns a database or network error into something a person can act on. */
+export const explain = (e: unknown): string => {
+  const m = String((e as { message?: string })?.message ?? e).toLowerCase();
+  if (m.includes('fetch') || m.includes('network')) return "Can't reach the server. Check your connection and try again.";
+  if (m.includes('invalid login')) return 'That email and password don\'t match. Check them, or make a new account.';
+  if (m.includes('already registered')) return 'That email already has an account. Sign in instead.';
+  if (m.includes('not confirmed')) return 'Open the email we sent you and confirm your address, then sign in.';
+  if (m.includes('password')) return 'Use a password with at least 6 characters.';
+  if (m.includes('email')) return 'Check your email address.';
+  if (m.includes('invite not found')) return 'That invite no longer works. Ask your friend for a new link.';
+  if (m.includes('already in a group')) return 'You can be in one group at a time. Leave your group first.';
+  if (m.includes('group is full')) return 'That group is full. It already has 30 people.';
+  if (m.includes('rate limit') || m.includes('too many')) return 'Too many tries. Wait a few minutes and try again.';
+  return 'Something went wrong. Try again.';
+};

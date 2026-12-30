@@ -20,7 +20,7 @@ export const freshState = (today: string): State => ({
   days: {},
   goals: [{ id: 'workout', name: 'Finish the workout', target: 1, unit: '', step: 1, workout: true, from: today }],
   groupName: 'Our group',
-  members: [{ id: ME, name: 'You', color: '#1746d1' }],
+  members: [{ id: ME, name: 'You' }],
   commitments: [{ id: 'c-work', name: 'Workouts', perWeek: 4, source: 'workouts' }],
   checkIns: [],
   profile: null,
@@ -62,9 +62,9 @@ export const sampleState = (today: string): State => {
 
   s.groupName = 'Lift crew';
   s.members.push(
-    { id: 'm1', name: 'Maya', color: '#d3222a', sample: true },
-    { id: 'm2', name: 'Dre', color: '#f2b705', sample: true },
-    { id: 'm3', name: 'Theo', color: '#1d1f24', sample: true },
+    { id: 'm1', name: 'Maya', sample: true },
+    { id: 'm2', name: 'Dre', sample: true },
+    { id: 'm3', name: 'Theo', sample: true },
   );
   s.commitments.push({ id: 'c-mob', name: 'Stretch 10 minutes', perWeek: 3, source: 'checkin' });
   const past = weekOf(today).filter((d) => d <= today);
