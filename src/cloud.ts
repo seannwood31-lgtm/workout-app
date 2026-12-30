@@ -2,7 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DEMO, SUPABASE_KEY, SUPABASE_URL } from './config';
-import { addDays, type CheckIn, type Commitment, type Day, type Log, type Post, type State } from './logic';
+import { addDays, type CheckIn, type Commitment, type Day, type Log, type Message, type Post, type State } from './logic';
 import { privateData, readDay, readGoals, sharedDay, type PrivateData, type Remote } from './sync';
 
 export const db: SupabaseClient | null = DEMO ? null : createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -14,6 +14,8 @@ export type Group = {
   commitments: Commitment[];
   checkIns: CheckIn[];
   posts: Post[];
+  /** The newest messages, oldest first. */
+  chat: Message[];
   logs: Record<string, Log>;
 };
 const must = <T>(r: { data: T; error: { message: string } | null }): T => {
@@ -56,19 +58,25 @@ export async function push(id: string, s: State, keys: string[]) {
   if (keys.includes('private')) must(await db!.from('private_details').upsert({ id, data: privateData(s) }));
 }
 
+export async function pullChat(group: string): Promise<Message[]> {
+  const rows = must(await db!.from('messages').select('id, user_id, nudged, text, created_at').eq('group_id', group).order('created_at', { ascending: false }).limit(200)) ?? [];
+  return rows.reverse().map((m) => ({ id: m.id, member: m.user_id, text: m.text, at: m.created_at, ...(m.nudged ? { nudged: m.nudged } : {}) }));
+}
+
 export async function pullGroup(today: string): Promise<Group | null> {
   const g = must(await db!.from('groups').select('id, name, code, owner').maybeSingle());
   if (!g) return null;
   const since = addDays(today, -92);
   const members = must(await db!.from('group_members').select('user_id, people(name, goals, partner)').eq('group_id', g.id).order('joined_at')) ?? [];
   const ids = members.map((m) => m.user_id as string);
-  const [commitments, checks, days, posts] = await Promise.all([
+  const [commitments, checks, days, posts, chat] = await Promise.all([
     db!.from('commitments').select('id, name, per_week, source, created_by, starts, days').eq('group_id', g.id).order('created_at').then(must),
     pages<{ commitment_id: string; user_id: string; date: string }>((a, b) =>
       db!.from('check_ins').select('commitment_id, user_id, date').gte('date', addDays(today, -92)).order('date').order('user_id').order('commitment_id').range(a, b)),
     pages<{ user_id: string; date: string; data: unknown }>((a, b) =>
       db!.from('days').select('user_id, date, data').in('user_id', ids).gte('date', since).order('date').order('user_id').range(a, b)),
     db!.from('posts').select('id, user_id, kind, text, answered, created_at, post_taps(user_id)').eq('group_id', g.id).order('created_at', { ascending: false }).limit(100).then(must),
+    pullChat(g.id),
   ]);
   const logs: Record<string, Log> = {}, list: Group['members'] = [];
   for (const m of members) {
@@ -79,7 +87,7 @@ export async function pullGroup(today: string): Promise<Group | null> {
   }
   for (const d of days) if (logs[d.user_id]) logs[d.user_id].days[d.date] = readDay(d.data);
   return {
-    ...g, members: list, logs,
+    ...g, members: list, logs, chat,
     commitments: (commitments ?? []).map((c) => ({ id: c.id, name: c.name, perWeek: c.per_week, source: c.source, by: c.created_by, ...(c.starts ? { starts: c.starts, days: c.days } : {}) })),
     posts: (posts ?? []).map((x) => ({ id: x.id, member: x.user_id, kind: x.kind, text: x.text, answered: x.answered, at: x.created_at, taps: x.post_taps.map((t) => t.user_id) })),
     checkIns: checks.map((c) => ({ commitment: c.commitment_id, member: c.user_id, date: c.date })),

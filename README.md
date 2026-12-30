@@ -45,6 +45,10 @@ The app is at https://workout-app-0nuc.netlify.app. Netlify builds and publishes
 
 Reminders are calendar files in `public/`, because a website can't alert a phone by itself without a push server.
 
+## Group chat and nudges
+
+`src/Chat.tsx`. A nudge is a chat message with the person it was meant for, and its words can be edited first. The chat refreshes every 4 seconds while open and with the 30-second sync otherwise. Unread counts are kept on each phone. Only the group's members can read or write it, enforced in the database.
+
 ## How levels work
 
 A body part's level is the average of every lift logged for it, with big compound lifts counting more. Each lift uses the best set from its three best workouts of the last 90 days it was trained. A set typed in on Body fills in until there are three.

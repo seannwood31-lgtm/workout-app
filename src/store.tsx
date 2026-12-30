@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
-import { db, explain, pullGroup, pullMine, push, rpc, type Group } from './cloud';
+import { db, explain, pullChat, pullGroup, pullMine, push, rpc, type Group } from './cloud';
 import { DEMO } from './config';
 import { emptyDay, keyOf, missingHabits, uid, type Day, type State } from './logic';
 import { ownerOf, removeAllPhotos } from './photos';
@@ -11,7 +11,7 @@ import { setColors } from './ui';
 import { changes, firstUpload, inviteCode, merge } from './sync';
 
 const KEY = DEMO ? 'workout-app/v1' : 'workout-app/v2';
-const SYNC = 'workout-app/sync', INVITE = 'workout-app/invite', THEME = 'workout-app/theme';
+const SYNC = 'workout-app/sync', INVITE = 'workout-app/invite', THEME = 'workout-app/theme', CHAT = 'workout-app/chat-read';
 /** Who this phone's data belongs to, and what they changed that hasn't been sent. */
 type Saved = { user: string | null; name: string; unsent: string[] };
 export type Me = { id: string; name: string };
@@ -29,6 +29,12 @@ type Ctx = {
   synced: boolean;
   /** Why the last sync failed, or ''. */
   offline: string;
+  /** Chat messages from others that haven't been seen on this phone. */
+  unread: number;
+  /** Fetches just the chat, for while it is open. */
+  loadChat: () => Promise<void>;
+  /** Marks the chat read up to a message's time. */
+  readChat: (at: string) => void;
   invite: string | null;
   setInvite: (code: string | null) => void;
   /** Sends what changed here, then reads what changed elsewhere. Resolves to the problem, or ''. */
@@ -69,6 +75,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeId>('plates');
   const [offline, setOffline] = useState('');
   const [invite, setInviteState] = useState<string | null>(null);
+  const [chatRead, setChatRead] = useState('');
+  const groupId = useRef<string | null>(null);
+  groupId.current = group?.id ?? null;
   // The latest values, for code that runs after an await.
   const now = useRef<State | null>(null);
   const saved = useRef<Saved>({ user: null, name: '', unsent: [] });
@@ -80,6 +89,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const put = useCallback((next: State) => { now.current = next; setS(next); write(KEY, next); }, []);
   const keep = useCallback((next: Saved) => { saved.current = next; write(SYNC, next); }, []);
   const setTheme = useCallback((id: ThemeId) => { setColors(id); setThemeState(id); write(THEME, id); }, []);
+  const readChat = useCallback((at: string) => { setChatRead(at); write(CHAT, at); }, []);
+  const loadChat = useCallback(async () => {
+    const id = groupId.current;
+    if (!id) return;
+    try {
+      const chat = await pullChat(id);
+      const same = (g: Group) => g.chat.length === chat.length && g.chat.every((m, i) => m.id === chat[i].id);
+      setGroup((g) => (g?.id === id && !same(g) ? { ...g, chat } : g));
+    } catch { /* The next check tries again, and the 30-second sync reports a lost connection. */ }
+  }, []);
   const setInvite = useCallback((code: string | null) => { setInviteState(code); write(INVITE, code); }, []);
 
   const once = useCallback(async () => {
@@ -132,7 +151,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     (async () => {
-      const [state, old, code, look] = await Promise.all([read<State>(KEY), read<Saved>(SYNC), read<string>(INVITE), read<string>(THEME)]);
+      const [state, old, code, look, seen] = await Promise.all([read<State>(KEY), read<Saved>(SYNC), read<string>(INVITE), read<string>(THEME), read<string>(CHAT)]);
+      if (seen) setChatRead(seen);
       if (isTheme(look)) { setColors(look); setThemeState(look); }
       // Signed in last time: show that at once, even with no connection.
       if (old) { saved.current = old; if (old.user) setMe({ id: old.user, name: old.name }); }
@@ -178,8 +198,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const forget = () => {
     clearTimeout(timer.current);
     keep({ user: null, name: '', unsent: [] });
-    put(freshState(today)); setMe(null); setGroup(null); setSynced(false); setOffline('');
+    put(freshState(today)); setMe(null); setGroup(null); setSynced(false); setOffline(''); readChat('');
   };
+  const unread = me && group ? group.chat.filter((m) => m.member !== me.id && m.at > chatRead).length : 0;
   const joinInvited: Ctx['joinInvited'] = async () => {
     if (!invite) return '';
     try { await rpc('join_group', { invite }); } catch (e) { return explain(e); }
@@ -224,7 +245,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return '';
   };
   return (
-    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, invite, setInvite, sync, rename, joinInvited, signUp, signIn, signOut, deleteAccount }}>
+    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, unread, loadChat, readChat, invite, setInvite, sync, rename, joinInvited, signUp, signIn, signOut, deleteAccount }}>
       {children}
     </StoreContext.Provider>
   );

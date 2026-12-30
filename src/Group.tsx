@@ -7,6 +7,7 @@ import { db, explain, rpc, run } from './cloud';
 import { APP_URL, DEMO } from './config';
 import { addDays, dateOf, goalScore, ME, streak, uid, weekOf, weekStanding, type Commitment, type Crew, type Member, type Post } from './logic';
 import { ownerOf, removeAllPhotos } from './photos';
+import { ChatRow, ChatScreen, NudgeSheet } from './Chat';
 import { Challenge, Leaderboard, NewChallenge, Wall, type WallActions } from './GroupExtras';
 import { crew as startingCrew, freshState, iAm } from './seed';
 import { useStore } from './store';
@@ -91,9 +92,10 @@ function NoGroup() {
 // ---- The real group ---------------------------------------------------------------------------
 
 function LiveGroup() {
-  const { s, me, group: g, today, sync, offline, invite, setInvite } = useStore();
+  const { s, me, group: g, today, sync, offline, invite, setInvite, unread, loadChat } = useStore();
   const [viewing, setViewing] = useState<Member | null>(null);
-  const [sheet, setSheet] = useState<'add' | 'challenge' | 'invite' | 'settings' | null>(null);
+  const [sheet, setSheet] = useState<'add' | 'challenge' | 'invite' | 'settings' | 'chat' | null>(null);
+  const [nudge, setNudge] = useState<{ to: Member; text: string } | null>(null);
   const { busy, error, act } = useAction();
   // Your own log comes from this phone, so a set you just ticked shows at once.
   const crew: Crew = { logs: { ...g!.logs, [me!.id]: s }, checkIns: g!.checkIns };
@@ -118,13 +120,19 @@ function LiveGroup() {
     answer: (p) => act(async () => { await run(db!.from('posts').update({ answered: true }).eq('id', p.id)); await sync(); }),
     remove: (p) => act(async () => { await run(db!.from('posts').delete().eq('id', p.id)); await sync(); }),
   };
+  const say = async (text: string, nudged?: string) => {
+    try { await run(db!.from('messages').insert({ group_id: g!.id, text, ...(nudged ? { nudged } : {}) })); } catch (e) { return explain(e); }
+    await loadChat();
+    return '';
+  };
   const setPartner = (id: string | null) => act(async () => { await run(db!.from('people').update({ partner: id }).eq('id', me!.id)); await sync(); });
   const members = g!.members.map((m) => (m.id === me!.id ? { ...m, name: `${m.name} (you)` } : m));
   return (
     <>
       <Board name={g!.name} crew={crew} members={members} mine={me!.id} commitments={g!.commitments}
         posts={g!.posts} wall={wall} owner={g!.owner === me!.id} partner={partner} onChallenge={() => setSheet('challenge')}
-        note={offline ? `Not up to date. ${offline}` : ''} error={error} onMember={setViewing}
+        note={offline ? `Not up to date. ${offline}` : ''} error={error} onMember={setViewing} onNudge={(to, text) => setNudge({ to, text })}
+        chat={<ChatRow chat={g!.chat} members={members} mine={me!.id} unread={unread} onPress={() => setSheet('chat')} />}
         header={<View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ flex: 1 }}><Button kind="yellow" label="Invite friends" onPress={() => setSheet('invite')} /></View>
           <Button kind="quiet" label="Settings" onPress={() => setSheet('settings')} />
@@ -146,7 +154,16 @@ function LiveGroup() {
         <Button label="Add a commitment" onPress={() => setSheet('add')} />
       </Board>
       {viewing && <MemberSheet member={viewing} mine={me!.id} crew={crew} commitments={g!.commitments} onClose={() => setViewing(null)}
-        partner={partner} onPartner={setPartner} error={error} />}
+        partner={partner} onPartner={setPartner} error={error} onNudge={() => { setNudge({ to: viewing, text: `Hey ${viewing.name}, just checking in. You've got this today!` }); setViewing(null); }} />}
+      {nudge && <NudgeSheet to={nudge.to} start={nudge.text} onClose={() => setNudge(null)} onSend={async (text) => {
+        const problem = await say(text, nudge.to.id);
+        if (!problem) { setNudge(null); setSheet('chat'); }
+        return problem;
+      }} />}
+      {sheet === 'chat' && (
+        <ChatScreen title={g!.name} chat={g!.chat} members={g!.members} mine={me!.id} owner={g!.owner === me!.id} onSend={say} onClose={() => setSheet(null)}
+          onRemove={async (m) => { try { await run(db!.from('messages').delete().eq('id', m.id)); } catch (e) { return explain(e); } await loadChat(); return ''; }} />
+      )}
       {sheet === 'add' && (
         <AddCommitment onClose={() => setSheet(null)} onSave={addCommitment} />
       )}
@@ -279,14 +296,14 @@ function DemoGroup() {
 
 // ---- Shared by both ---------------------------------------------------------------------------
 
-function Board({ name, crew, members, mine, commitments: agreed, posts, wall, owner, partner, onChallenge, note, error = '', header, footer, children, onMember, onCheckIn, onDrop }: {
+function Board({ name, crew, members, mine, commitments: agreed, posts, wall, owner, partner, onChallenge, note, error = '', header, footer, chat, onNudge, children, onMember, onCheckIn, onDrop }: {
   name: string; crew: Crew; members: Member[]; mine: string; commitments: Commitment[]; note: string;
   posts: Post[]; wall: WallActions; owner: boolean; partner?: string; onChallenge: () => void; error?: string;
+  chat?: ReactNode; onNudge?: (to: Member, text: string) => void;
   header?: ReactNode; footer?: ReactNode; children: ReactNode; onMember: (m: Member) => void; onCheckIn: (c: Commitment, on: boolean) => void; onDrop: (c: Commitment) => void;
 }) {
   const { today } = useStore();
   const pad = useSafeAreaInsets();
-  const [nudge, setNudge] = useState('');
   const [view, setView] = useState<'members' | 'goals' | 'wall'>('members');
   const commitments = agreed.filter((c) => !c.days), challenges = agreed.filter((c) => c.days);
   const buddy = members.find((m) => m.id === partner);
@@ -294,11 +311,6 @@ function Board({ name, crew, members, mine, commitments: agreed, posts, wall, ow
   const need = joined.length * commitments.reduce((n, c) => n + c.perWeek, 0);
   const got = joined.flatMap((m) => commitments.map((c) => Math.min(c.perWeek, weekStanding(crew, m.id, c, today).count))).reduce((a, b) => a + b, 0);
   const left = 7 - weekOf(today).indexOf(today);
-  const send = (text: string) => {
-    // Opens the phone's share sheet, so the message goes out through their own texting app.
-    if (Platform.OS === 'web' && !navigator.share) setNudge(text);
-    else Share.share({ message: text }).catch(() => setNudge(text));
-  };
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
       <View style={{ backgroundColor: C.panel, paddingTop: pad.top + 16, paddingHorizontal: 20, paddingBottom: 22, gap: 14 }}>
@@ -315,7 +327,8 @@ function Board({ name, crew, members, mine, commitments: agreed, posts, wall, ow
         {header}
       </View>
 
-      <View style={{ padding: 20, paddingBottom: 0 }}>
+      <View style={{ padding: 20, paddingBottom: 0, gap: 16 }}>
+        {chat}
         <Choice options={[['members', 'Members'], ['goals', 'Challenges'], ['wall', 'Prayer & wins']]} value={view} onChange={setView} />
       </View>
       {!!error && <View style={{ padding: 20, paddingBottom: 0 }}><Problem text={error} /></View>}
@@ -326,7 +339,7 @@ function Board({ name, crew, members, mine, commitments: agreed, posts, wall, ow
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Badge name={buddy.name} i={members.indexOf(buddy)} />
             <View style={{ flex: 1 }}><P size={18} bold>{buddy.name}</P><P size={15} color={C.soft}>{todayLine(crew, buddy.id, today)}</P></View>
-            <Button small label="Check on them" onPress={() => send(`Hey ${buddy.name}, how's today going? What's one thing I can hold you to?`)} />
+            <Button small label="Check on them" onPress={() => onNudge?.(buddy, `Hey ${buddy.name}, how's today going? What's one thing I can hold you to?`)} />
           </View>
           {buddy.partner === mine && <P size={15}>You picked each other.</P>}
         </View>
@@ -371,7 +384,7 @@ function Board({ name, crew, members, mine, commitments: agreed, posts, wall, ow
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 }}>
                     <Badge name={m.name} i={members.indexOf(m)} />
                     <View style={{ flex: 1 }}><P bold>{m.name}</P><P size={15} color={bad ? C.red : C.soft}>{paceText[w.pace]}</P></View>
-                    {m.id !== mine && w.need > 0 && <Button small kind="quiet" label="Nudge" onPress={() => send(`Hey ${m.name}, you have ${w.need} to go on "${c.name}" this week. You've got this!`)} />}
+                    {m.id !== mine && w.need > 0 && <Button small kind="quiet" label="Nudge" onPress={() => onNudge?.(m, `Hey ${m.name}, you have ${w.need} to go on "${c.name}" this week. You've got this!`)} />}
                     <Text style={{ fontFamily: F.big, fontSize: 28, color: C.ink, minWidth: 40, textAlign: 'right' }}>{w.count}/{c.perWeek}</Text>
                   </View>
                   <View accessibilityLabel={`${m.name}: ${w.count} of ${c.perWeek}`} style={{ flexDirection: 'row', gap: 5 }}>
@@ -397,20 +410,14 @@ function Board({ name, crew, members, mine, commitments: agreed, posts, wall, ow
         {children}
       </View>
       </>}
-      {!!nudge && (
-        <Sheet title="Send a nudge" onClose={() => setNudge('')}>
-          <P>Copy this and text it to them:</P>
-          <View style={{ backgroundColor: C.fill, borderRadius: 14, padding: 16 }}><Text selectable style={{ fontSize: 18, color: C.ink }}>{nudge}</Text></View>
-        </Sheet>
-      )}
     </ScrollView>
   );
 }
 
 /** One person's page: today, this week, then their calendar. children shows only for someone who hasn't joined. */
-function MemberSheet({ member: m, mine, crew, commitments, onClose, children, partner, onPartner, error = '' }: {
+function MemberSheet({ member: m, mine, crew, commitments, onClose, children, partner, onPartner, onNudge, error = '' }: {
   member: Member; mine: string; crew: Crew; commitments: Commitment[]; onClose: () => void; children?: ReactNode;
-  partner?: string; onPartner?: (id: string | null) => void; error?: string;
+  partner?: string; onPartner?: (id: string | null) => void; onNudge?: () => void; error?: string;
 }) {
   const { today } = useStore();
   const log = crew.logs[m.id];
@@ -435,6 +442,7 @@ function MemberSheet({ member: m, mine, crew, commitments, onClose, children, pa
         ))}
         {goals.total > 0 && <P>{goals.met} of {goals.total} daily goals met{run > 1 ? `. ${run}-day streak` : ''}</P>}
       </View>
+      {onNudge && m.id !== mine && <Button label={`Nudge ${m.name}`} onPress={onNudge} />}
       {onPartner && m.id !== mine && (
         <Button kind={partner === m.id ? 'yellow' : 'quiet'} label={partner === m.id ? 'Your partner. Tap to stop' : 'Make them my accountability partner'} onPress={() => onPartner(partner === m.id ? null : m.id)} />
       )}

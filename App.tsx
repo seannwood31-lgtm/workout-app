@@ -13,13 +13,14 @@ import { inSetup } from './src/onboarding';
 import { StoreProvider, useStore } from './src/store';
 import { Today } from './src/Today';
 import { C, Icon, WIDTH } from './src/ui';
+import { Count } from './src/Chat';
 import { DEMO } from './src/config';
 import { Welcome } from './src/Welcome';
 
 const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group'], ['lifts', 'Lifts']] as const;
 
 function Main() {
-  const { s, today, me } = useStore();
+  const { s, today, me, unread } = useStore();
   const pad = useSafeAreaInsets();
   const [tab, setTab] = useState<(typeof tabs)[number][0]>('today');
   // null follows today, so the screen moves on at midnight.
@@ -47,6 +48,7 @@ function Main() {
               onPress={() => { if (id === 'today') setPicked(null); setLook(undefined); setTab(id); }}
               style={{ flex: 1, alignItems: 'center', paddingVertical: 9, gap: 2 }}>
               <Icon name={id} color={tab === id ? C.link : C.soft} />
+              {id === 'group' && unread > 0 && <View accessibilityLabel={`${unread} new in the chat`} style={{ position: 'absolute', top: 3, left: '56%' }}><Count n={unread} /></View>}
               <Text style={{ fontSize: 13, fontWeight: '600', color: tab === id ? C.link : C.soft }}>{label}</Text>
             </Pressable>
           ))}
