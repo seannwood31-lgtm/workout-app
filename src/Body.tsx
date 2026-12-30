@@ -84,7 +84,7 @@ function PartSheet({ part, onClose, onProfile }: { part: Part; onClose: () => vo
   const { s, today, updateDay } = useStore();
   const planned = s.days[today]?.exercises.map((e) => e.name) ?? [];
   const add = (mv: Move) => updateDay(today, (d) => ({
-    ...d, rest: false, finished: false, title: d.title || `${part.name} day`,
+    ...d, plan: undefined, rest: false, finished: false, title: d.title || `${part.name} day`,
     exercises: [...d.exercises, {
       id: uid(), name: mv.name, kind: 'strength',
       sets: Array.from({ length: mv.sets }, () => ({ a: mv.reps, b: suggestWeight(s, mv), done: false })),

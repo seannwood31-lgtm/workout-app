@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addDays, uid } from './logic';
+import { addDays, dateOf, emptyDay, monthGrid, uid } from './logic';
+import { planMonth, removable, removePlan, usualDays } from './month';
 import {
   addToDay, dose, fromTemplate, generate, levelsOf, newDay, partById, rebuild, swap, TEMPLATES, tipFor, togglePart,
   type Planned, type Split, type SplitDay,
@@ -13,6 +14,7 @@ import { Button, C, Field, H, num, P, Sheet } from './ui';
 type Open =
   | { at: 'part'; part: string }
   | { at: 'new' }
+  | { at: 'month'; split?: string }
   | { at: 'split'; split: string }
   | { at: 'day'; split: string; day: string }
   /** Choosing which split a generated workout goes into. */
@@ -21,7 +23,7 @@ type Open =
 const partNames = (ids: string[]) => ids.map((id) => partById(id)?.name).filter(Boolean).join(', ');
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-export function Lifts({ openToday }: { openToday: () => void }) {
+export function Lifts({ openToday, openCalendar }: { openToday: () => void; openCalendar: (date: string) => void }) {
   const { s, update } = useStore();
   const pad = useSafeAreaInsets();
   const [open, setOpen] = useState<Open | null>(null);
@@ -56,6 +58,7 @@ export function Lifts({ openToday }: { openToday: () => void }) {
             {x.days.map((d) => <DayRow key={d.id} day={d} onPress={() => setOpen({ at: 'day', split: x.id, day: d.id })} />)}
           </View>
         ))}
+        <Button kind="yellow" label="Plan a whole month" onPress={() => setOpen({ at: 'month', split: s.splits.find((x) => x.days.some((d) => d.moves.length))?.id })} />
       </View>
 
       <View style={{ backgroundColor: C.fill, padding: 20, gap: 12 }}>
@@ -91,9 +94,11 @@ export function Lifts({ openToday }: { openToday: () => void }) {
       {open?.at === 'new' && (
         <NewSplit onClose={close} onPick={(x) => { setSplits((list) => [...list, x]); setOpen({ at: 'split', split: x.id }); }} make={(t) => fromTemplate(t, levels)} />
       )}
+      {open?.at === 'month' && <MonthSheet first={open.split} onClose={close} openCalendar={openCalendar} />}
       {open?.at === 'split' && split && (
         <SplitSheet split={split} onClose={close} onDay={(id) => setOpen({ at: 'day', split: split.id, day: id })}
           onName={(name) => setSplit(split.id, (o) => ({ ...o, name }))}
+          onMonth={() => setOpen({ at: 'month', split: split.id })}
           onAdd={() => {
             const d = newDay(`Day ${split.days.length + 1}`, [], levels);
             setSplit(split.id, (o) => ({ ...o, days: [...o.days, d] })); setOpen({ at: 'day', split: split.id, day: d.id });
@@ -120,12 +125,15 @@ const DayRow = ({ day, onPress }: { day: SplitDay; onPress: () => void }) => (
   </Pressable>
 );
 
-/** Puts a workout on today or tomorrow, and says so. */
+/** Puts a workout on today, tomorrow or any days of a month, and says so. */
 function UseIt({ title, moves, openToday }: { title: string; moves: Planned[]; openToday: () => void }) {
-  const { s, today, updateDay } = useStore();
+  const { s, today, update, updateDay } = useStore();
   const on = (date: string) => moves.length > 0 && moves.every((m) => s.days[date]?.exercises.some((e) => e.name === m.name));
   const add = (date: string) => updateDay(date, (d) => addToDay(s, d, title, moves));
   const next = addDays(today, 1);
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [said, setSaid] = useState('');
   return (
     <View style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -135,8 +143,129 @@ function UseIt({ title, moves, openToday }: { title: string; moves: Planned[]; o
           </View>
         ))}
       </View>
+      {!!said && <P bold>{said}</P>}
+      {!picking ? <Button kind="quiet" disabled={!moves.length} label="Pick other days" onPress={() => { setPicking(true); setSaid(''); }} /> : (
+        <>
+          <P size={15} color={C.soft}>Tap every day you want this workout on. A dot means that day already has one, and this goes after it.</P>
+          <Month start={today} cell={(d) => {
+            const has = on(d), chosen = picked.includes(d);
+            return {
+              fill: has || chosen, dot: !!s.days[d]?.exercises.length, off: d < today || has,
+              press: () => setPicked(chosen ? picked.filter((x) => x !== d) : [...picked, d]),
+            };
+          }} />
+          <Button disabled={!picked.length} label={picked.length ? `Add to ${count(picked.length, 'day')}` : 'Pick a day'} onPress={() => {
+            update((o) => ({ ...o, days: { ...o.days, ...Object.fromEntries(picked.map((d) => [d, addToDay(o, o.days[d] ?? emptyDay(), title, moves)])) } }));
+            setSaid(`Added to ${picked.sort().map(short).join(', ')}.`); setPicked([]); setPicking(false);
+          }} />
+        </>
+      )}
       {on(today) && <Button kind="quiet" label="Go to today's workout" onPress={openToday} />}
     </View>
+  );
+}
+
+const short = (d: string) => dateOf(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+type Cell = { fill?: boolean; dot?: boolean; off?: boolean; label?: string; press?: () => void };
+/** A month to tap or to look at, up to a year ahead. */
+function Month({ start, onMonth, cell }: { start: string; onMonth?: (dates: string[]) => void; cell: (d: string) => Cell }) {
+  const { today } = useStore();
+  const [at, setAt] = useState(() => new Date(dateOf(start).getFullYear(), dateOf(start).getMonth(), 1, 12));
+  const now = dateOf(today), ahead = (at.getFullYear() - now.getFullYear()) * 12 + at.getMonth() - now.getMonth();
+  const move = (n: number) => {
+    const next = new Date(at.getFullYear(), at.getMonth() + n, 1, 12);
+    setAt(next); onMonth?.(datesOf(next));
+  };
+  return (
+    <View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ flex: 1 }}><H size={22}>{at.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</H></View>
+        <Turn label="Previous month" sign="‹" off={ahead <= 0} onPress={() => move(-1)} />
+        <Turn label="Next month" sign="›" off={ahead >= 12} onPress={() => move(1)} />
+      </View>
+      <View style={{ flexDirection: 'row', marginTop: 8 }}>
+        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <Text key={i} style={{ flex: 1, textAlign: 'center', fontSize: 14, color: C.soft }}>{d}</Text>)}
+      </View>
+      {monthGrid(at.getFullYear(), at.getMonth()).map((week, w) => (
+        <View key={w} style={{ flexDirection: 'row' }}>
+          {week.map((d, i) => {
+            if (!d) return <View key={i} style={{ flex: 1 }} />;
+            const c = cell(d);
+            return (
+              <Pressable key={d} disabled={c.off || !c.press} accessibilityRole={c.press ? 'checkbox' : undefined} aria-checked={c.press ? !!c.fill : undefined} aria-disabled={c.off}
+                accessibilityLabel={`${short(d)}${c.label ? `, ${c.label}` : ''}`} onPress={c.press} style={{ flex: 1, alignItems: 'center', paddingVertical: 3, minHeight: 56 }}>
+                <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill ? C.main : 'transparent', borderWidth: d === today ? 2 : 0, borderColor: C.ink }}>
+                  <Text style={{ fontSize: 16, fontWeight: '600', color: c.fill ? C.onMain : c.off ? '#a4abba' : C.ink }}>{dateOf(d).getDate()}</Text>
+                </View>
+                {c.label ? <Text numberOfLines={1} style={{ fontSize: 11, color: C.soft, maxWidth: '100%' }}>{c.label}</Text>
+                  : <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 3, backgroundColor: c.dot ? C.ink : 'transparent' }} />}
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+const datesOf = (d: Date) => monthGrid(d.getFullYear(), d.getMonth()).flat().filter((x): x is string => !!x);
+const Turn = ({ label, sign, off, onPress }: { label: string; sign: string; off: boolean; onPress: () => void }) => (
+  <Pressable accessibilityRole="button" accessibilityLabel={label} aria-disabled={off} disabled={off} onPress={onPress}
+    style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.fill, opacity: off ? 0.4 : 1, alignItems: 'center', justifyContent: 'center' }}>
+    <Text style={{ fontSize: 26, lineHeight: 30, color: C.ink }}>{sign}</Text>
+  </Pressable>
+);
+
+const Chip = ({ label, on, role, onPress }: { label: string; on: boolean; role: 'checkbox' | 'radio'; onPress: () => void }) => (
+  <Pressable accessibilityRole={role} aria-checked={on} accessibilityLabel={label} onPress={onPress}
+    style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22, backgroundColor: on ? C.main : C.fill }}>
+    <Text style={{ fontSize: 15, fontWeight: '600', color: on ? C.onMain : C.ink }}>{label}</Text>
+  </Pressable>
+);
+
+const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** Lays a split out over a whole month, and shows it before anything is saved. */
+function MonthSheet({ first, onClose, openCalendar }: { first?: string; onClose: () => void; openCalendar: (date: string) => void }) {
+  const { s, today, update } = useStore();
+  // Made once, so the choices keep their ids while the sheet is open.
+  const [choices] = useState<Split[]>(() => {
+    const levels = levelsOf(s);
+    return [...s.splits.filter((x) => x.days.some((d) => d.moves.length)), ...TEMPLATES.map((t) => fromTemplate(t, levels))];
+  });
+  const [split, setSplit] = useState(() => choices.find((x) => x.id === first) ?? choices[0]);
+  const [weekdays, setWeekdays] = useState(() => usualDays(split.days.length));
+  // With under a week left, next month is the one worth planning.
+  const [start] = useState(() => (addDays(today, 7).slice(0, 7) === today.slice(0, 7) ? today : addDays(today, 7)));
+  const [dates, setDates] = useState(() => datesOf(dateOf(start)));
+  const [saved, setSaved] = useState(false);
+  const plan = useMemo(() => planMonth(s, split, dates, weekdays, today), [s, split, dates, weekdays, today]);
+  const name = dateOf(dates[0]).toLocaleDateString('en-US', { month: 'long' });
+  const names = new Map(plan.workouts.map((w) => [w.date, w.name]));
+  const planned = removable(s, dates, today).length;
+  const change = <T,>(set: (v: T) => void) => (v: T) => { set(v); setSaved(false); };
+  return (
+    <Sheet title="Plan a whole month" onClose={onClose}>
+      <P size={14} color={C.soft} bold>Split</P>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {choices.map((x) => <Chip key={x.id} role="radio" label={x.name || 'My split'} on={x.id === split.id} onPress={() => { change(setSplit)(x); setWeekdays(usualDays(x.days.length)); }} />)}
+      </View>
+      <P size={14} color={C.soft} bold>Training days</P>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {WEEK.map((d, i) => <Chip key={d} role="checkbox" label={d} on={weekdays.includes(i)} onPress={() => change(setWeekdays)(weekdays.includes(i) ? weekdays.filter((x) => x !== i) : [...weekdays, i])} />)}
+      </View>
+      <Month start={start} onMonth={change(setDates)} cell={(d) => ({ fill: names.has(d), label: names.get(d), off: d < today, dot: !names.has(d) && !!s.days[d]?.exercises.length })} />
+      <P>
+        {weekdays.length ? `${count(plan.workouts.length, 'workout')} in ${name}. The other days are rest days.` : 'Pick at least one training day.'}
+        {plan.kept ? ` ${count(plan.kept, 'day')} you already logged or planned ${plan.kept === 1 ? 'stays' : 'stay'} as ${plan.kept === 1 ? 'it is' : 'they are'}.` : ''}
+      </P>
+      <P size={15} color={C.soft}>Weights start from your logged bests and go up about 2.5% a week. Change any day later on Today.</P>
+      {saved ? (
+        <>
+          <P bold>{name} is planned.</P>
+          <Button label="See it on the calendar" onPress={() => openCalendar(plan.workouts[0]?.date ?? dates[0])} />
+        </>
+      ) : <Button disabled={!plan.workouts.length} label={planned ? `Replace my ${name} plan` : `Plan ${name}`} onPress={() => { update((o) => ({ ...o, days: { ...o.days, ...planMonth(o, split, dates, weekdays, today).days } })); setSaved(true); }} />}
+      {planned > 0 && <Button kind="danger" label={`Remove my ${name} plan`} onPress={() => { update((o) => removePlan(o, dates, today)); setSaved(false); }} />}
+    </Sheet>
   );
 }
 
@@ -188,8 +317,8 @@ function NewSplit({ onClose, onPick, make }: { onClose: () => void; onPick: (x: 
   );
 }
 
-function SplitSheet({ split, onClose, onDay, onName, onAdd, onDelete }: {
-  split: Split; onClose: () => void; onDay: (id: string) => void; onName: (n: string) => void; onAdd: () => void; onDelete: () => void;
+function SplitSheet({ split, onClose, onDay, onName, onAdd, onMonth, onDelete }: {
+  split: Split; onClose: () => void; onDay: (id: string) => void; onName: (n: string) => void; onAdd: () => void; onMonth: () => void; onDelete: () => void;
 }) {
   const [sure, setSure] = useState(false);
   return (
@@ -202,6 +331,7 @@ function SplitSheet({ split, onClose, onDay, onName, onAdd, onDelete }: {
         </View>
       )}
       <Button label="Add a day" onPress={onAdd} />
+      {split.days.some((d) => d.moves.length) && <Button kind="yellow" label="Plan a month with this" onPress={onMonth} />}
       {sure ? (
         <>
           <P>Delete this split? Workouts you already logged stay.</P>
@@ -225,16 +355,7 @@ function DaySheet({ day, onClose, onBack, onChange, onRemove, openToday }: {
       <View style={{ gap: 8 }}>
         <P size={14} color={C.soft} bold>Body parts</P>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {PARTS.map((x) => {
-            const on = day.parts.includes(x.id);
-            return (
-              <Pressable key={x.id} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={x.name}
-                onPress={() => onChange((d) => togglePart(d, x.id, levels))}
-                style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22, backgroundColor: on ? C.main : C.fill }}>
-                <Text style={{ fontSize: 15, fontWeight: '600', color: on ? C.onMain : C.ink }}>{x.name}</Text>
-              </Pressable>
-            );
-          })}
+          {PARTS.map((x) => <Chip key={x.id} role="checkbox" label={x.name} on={day.parts.includes(x.id)} onPress={() => onChange((d) => togglePart(d, x.id, levels))} />)}
         </View>
       </View>
       {day.moves.map((m, i) => (

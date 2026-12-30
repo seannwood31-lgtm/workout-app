@@ -20,6 +20,8 @@ function Main() {
   const [tab, setTab] = useState<(typeof tabs)[number][0]>('today');
   // null follows today, so the screen moves on at midnight.
   const [picked, setPicked] = useState<string | null>(null);
+  // The day the calendar opens on, after planning a month.
+  const [look, setLook] = useState<string | undefined>();
   const setDate = (d: string) => setPicked(d === today ? null : d);
   return (
     <View style={{ flex: 1, alignItems: 'center', backgroundColor: C.headTrack }}>
@@ -28,14 +30,14 @@ function Main() {
         <View style={{ flex: 1 }}>
           {tab === 'today' && <Today key={picked ?? today} date={picked ?? today} setDate={setDate} />}
           {tab === 'body' && <Body />}
-          {tab === 'calendar' && <Calendar openDay={(d) => { setDate(d); setTab('today'); }} />}
+          {tab === 'calendar' && <Calendar start={look} openDay={(d) => { setDate(d); setTab('today'); }} />}
           {tab === 'group' && <Group />}
-          {tab === 'lifts' && <Lifts openToday={() => { setPicked(null); setTab('today'); }} />}
+          {tab === 'lifts' && <Lifts openToday={() => { setPicked(null); setTab('today'); }} openCalendar={(d) => { setLook(d); setTab('calendar'); }} />}
         </View>
         <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: C.line, paddingBottom: pad.bottom, backgroundColor: C.bg }}>
           {tabs.map(([id, label]) => (
             <Pressable key={id} accessibilityRole="tab" aria-selected={tab === id}
-              onPress={() => { if (id === 'today') setPicked(null); setTab(id); }}
+              onPress={() => { if (id === 'today') setPicked(null); setLook(undefined); setTab(id); }}
               style={{ flex: 1, alignItems: 'center', paddingVertical: 9, gap: 2 }}>
               <Icon name={id} color={tab === id ? C.link : C.soft} />
               <Text style={{ fontSize: 13, fontWeight: '600', color: tab === id ? C.link : C.soft }}>{label}</Text>

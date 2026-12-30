@@ -13,6 +13,8 @@ export type Day = {
   finished: boolean;
   rest: boolean;
   note: string;
+  /** Set by a month plan, and dropped once the person changes the workout. */
+  plan?: true;
   /** Progress on number goals, by goal id. */
   progress: Record<string, number>;
 };

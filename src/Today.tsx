@@ -66,7 +66,7 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
           <View style={{ flex: 1 }}><H>{day.rest ? 'Rest day' : day.title || 'Workout'}</H></View>
           {!day.exercises.length && (
             <Button small kind="quiet" label={day.rest ? 'Plan a workout' : 'Make it a rest day'}
-              onPress={() => updateDay(date, (d) => ({ ...d, rest: !d.rest, finished: false }))} />
+              onPress={() => updateDay(date, (d) => ({ ...d, plan: undefined, rest: !d.rest, finished: false }))} />
           )}
         </View>
         {day.rest ? <P color={C.soft}>No workout needed. Your other goals still count.</P> : (
@@ -98,7 +98,7 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
               {!day.exercises.length && past.length > 0 && <Button kind="quiet" label="Repeat a workout" onPress={() => setSheet('repeat')} />}
             </View>
             {day.exercises.length > 0 && (
-              <Field label="Workout name" value={day.title} placeholder="Push day" onChangeText={(title) => updateDay(date, (d) => ({ ...d, title }))} />
+              <Field label="Workout name" value={day.title} placeholder="Push day" onChangeText={(title) => updateDay(date, (d) => ({ ...d, plan: undefined, title }))} />
             )}
             {day.exercises.length > 0 && !future && (
               <Button kind={day.finished ? 'yellow' : 'main'}
@@ -147,14 +147,14 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
           onSave={(e) => {
             updateDay(date, (d) => {
               const has = d.exercises.some((x) => x.id === e.id);
-              return { ...d, rest: false, finished: has && d.finished && e.sets.every((x) => x.done), exercises: has ? d.exercises.map((x) => (x.id === e.id ? e : x)) : [...d.exercises, e] };
+              return { ...d, plan: undefined, rest: false, finished: has && d.finished && e.sets.every((x) => x.done), exercises: has ? d.exercises.map((x) => (x.id === e.id ? e : x)) : [...d.exercises, e] };
             });
             setEditing(null);
           }}
           onRemove={(id) => {
             updateDay(date, (d) => {
               const exercises = d.exercises.filter((x) => x.id !== id);
-              return { ...d, exercises, finished: d.finished && exercises.length > 0 };
+              return { ...d, plan: undefined, exercises, finished: d.finished && exercises.length > 0 };
             });
             setEditing(null);
           }} />
@@ -166,7 +166,7 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
           {past.slice(0, 8).map((w) => (
             <Pressable key={w.date} accessibilityRole="button" style={{ paddingVertical: 10, borderBottomWidth: 1, borderColor: C.line }}
               onPress={() => {
-                updateDay(date, (d) => ({ ...d, rest: false, title: w.day.title, exercises: copyExercises(w.day.exercises) }));
+                updateDay(date, (d) => ({ ...d, plan: undefined, rest: false, title: w.day.title, exercises: copyExercises(w.day.exercises) }));
                 setSheet(null);
               }}>
               <P size={18} bold>{w.day.title}</P>

@@ -7,13 +7,13 @@ import { useStore } from './store';
 import { Button, C, F, H, P, Plate, Tick } from './ui';
 
 /** Your own calendar, or with `log` a group mate's, which can only be read. */
-export function Calendar({ openDay, log }: { openDay?: (d: string) => void; log?: Log }) {
+export function Calendar({ openDay, log, start }: { openDay?: (d: string) => void; log?: Log; start?: string }) {
   const store = useStore();
   const { today } = store;
   const s: Log = log ?? store.s;
   const pad = useSafeAreaInsets();
-  const [picked, setPicked] = useState(today);
-  const [ym, setYm] = useState(() => [dateOf(today).getFullYear(), dateOf(today).getMonth()]);
+  const [picked, setPicked] = useState(start ?? today);
+  const [ym, setYm] = useState(() => [dateOf(start ?? today).getFullYear(), dateOf(start ?? today).getMonth()]);
   const first = new Date(ym[0], ym[1], 1, 12);
   const grid = monthGrid(first.getFullYear(), first.getMonth());
   const days = grid.flat().filter((d): d is string => !!d && d <= today);

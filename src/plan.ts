@@ -122,5 +122,5 @@ export const addToDay = (s: State, day: Day, title: string, moves: Planned[]): D
     id: uid(), name: m.name, kind: 'strength',
     sets: Array.from({ length: m.sets }, () => ({ a: m.reps, b: suggestWeight(s, m), done: false })),
   }));
-  return fresh.length ? { ...day, rest: false, finished: false, title: day.title || title, exercises: [...day.exercises, ...fresh] } : day;
+  return fresh.length ? { ...day, plan: undefined, rest: false, finished: false, title: day.title || title, exercises: [...day.exercises, ...fresh] } : day;
 };

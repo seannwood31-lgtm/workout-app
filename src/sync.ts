@@ -73,7 +73,7 @@ const numb = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >
 export const readDay = (x: unknown): Day => {
   const d = obj(x);
   return {
-    title: str(d.title), finished: d.finished === true, rest: d.rest === true, note: '',
+    title: str(d.title), finished: d.finished === true, rest: d.rest === true, note: '', ...(d.plan === true ? { plan: true as const } : {}),
     progress: Object.fromEntries(Object.entries(obj(d.progress)).map(([k, v]) => [k, numb(v)])),
     exercises: list(d.exercises).slice(0, 50).map((y, i): Exercise => {
       const e = obj(y);

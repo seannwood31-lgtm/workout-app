@@ -19,7 +19,7 @@ Scan the QR code with the Camera app on an iPhone that has [Expo Go](https://exp
 - **Body**: tap a muscle for its best exercises and your level, from Beginner to Elite.
 - **Calendar**: what you did each day and whether you met your goals.
 - **Group**: invite friends with a link, see each other's workouts and goals, and keep weekly commitments. Each person can change only their own.
-- **Lifts**: get a workout for any body part, set for your level, and design your own split with the plus button.
+- **Lifts**: get a workout for any body part, set for your level, design your own split with the plus button, and lay it out over a whole month.
 - **Colors**: tap the three dots at the top of Today.
 
 ## Accounts and groups
