@@ -40,6 +40,8 @@ export type Log = { days: Record<string, Day>; goals: Goal[] };
 export type Member = {
   id: string;
   name: string;
+  /** Their profile picture, as a data URL. */
+  face?: string;
   /** On the list, but not in the group yet, so there is nothing of theirs to show. */
   waiting?: boolean;
   /** Who they picked to keep them accountable. */
@@ -66,6 +68,8 @@ export type Message = { id: string; member: string; text: string; at: string; nu
 export type CheckIn = { member: string; commitment: string; date: string };
 export type State = {
   v: 1;
+  /** Your profile picture in the preview. In the real app it is kept online. */
+  face?: string;
   days: Record<string, Day>;
   goals: Goal[];
   groupName: string;

@@ -6,3 +6,5 @@ export const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY ?? 'sb_publisha
 export const APP_URL = process.env.EXPO_PUBLIC_APP_URL ?? 'https://workout-app-0nuc.netlify.app';
 /** The shared preview can't reach the database, so it runs on sample data. */
 export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';
+/** The how-to slideshow the Help tab opens. */
+export const GUIDE_URL = `${APP_URL}/guide.pdf`;

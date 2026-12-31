@@ -2,7 +2,7 @@ import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body } from './src/Body';
 import { Calendar } from './src/Calendar';
@@ -10,6 +10,7 @@ import { useAdult } from './src/Adult';
 import { fightsWaiting } from './src/degen';
 import { Degen } from './src/Degen';
 import { Group } from './src/Group';
+import { Help } from './src/Help';
 import { Lifts } from './src/Lifts';
 import { Setup } from './src/Setup';
 import { inSetup } from './src/onboarding';
@@ -22,12 +23,12 @@ import { NewPassword } from './src/NewPassword';
 import { opened } from './src/reset';
 import { Welcome } from './src/Welcome';
 
-const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group'], ['lifts', 'Lifts'], ['degen', 'Degen']] as const;
+const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group'], ['lifts', 'Lifts'], ['degen', 'Degen'], ['help', 'Help']] as const;
 
 function Main() {
   const { s, today, me, group, unread } = useStore();
   const adult = useAdult(), fights = me && group ? fightsWaiting(group.fights, me.id, adult === false) : 0;
-  const pad = useSafeAreaInsets();
+  const pad = useSafeAreaInsets(), narrow = useWindowDimensions().width < 360;
   const [reset, setReset] = useState(!!opened);
   const [tab, setTab] = useState<(typeof tabs)[number][0]>('today');
   // null follows today, so the screen moves on at midnight.
@@ -49,6 +50,7 @@ function Main() {
           {tab === 'calendar' && <Calendar start={look} openDay={(d) => { setDate(d); setTab('today'); }} />}
           {tab === 'group' && <Group />}
           {tab === 'degen' && <Degen />}
+          {tab === 'help' && <Help />}
           {tab === 'lifts' && <Lifts openToday={() => { setPicked(null); setTab('today'); }} openCalendar={(d) => { setLook(d); setTab('calendar'); }} />}
         </View>
         <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: C.line, paddingBottom: pad.bottom, backgroundColor: C.bg }}>
@@ -59,7 +61,7 @@ function Main() {
               <Icon name={id} color={tab === id ? C.link : C.soft} />
               {id === 'degen' && fights > 0 && <View accessibilityLabel={`${fights} ${fights === 1 ? 'fight' : 'fights'} waiting`} style={{ position: 'absolute', top: 3, left: '56%' }}><Count n={fights} /></View>}
               {id === 'group' && unread > 0 && <View accessibilityLabel={`${unread} new in the chat`} style={{ position: 'absolute', top: 3, left: '56%' }}><Count n={unread} /></View>}
-              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: tab === id ? C.link : C.soft }}>{label}</Text>
+              <Text numberOfLines={1} style={{ fontSize: narrow ? 10 : 11.5, fontWeight: '600', color: tab === id ? C.link : C.soft }}>{label}</Text>
             </Pressable>
           ))}
         </View>

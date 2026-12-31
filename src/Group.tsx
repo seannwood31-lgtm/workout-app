@@ -10,6 +10,7 @@ import { addDays, dateOf, goalScore, ME, streak, uid, weekOf, weekStanding, type
 import type { Split } from './plan';
 import { ownerOf, removeAllPhotos } from './photos';
 import { ChatRow, ChatScreen, NudgeSheet } from './Chat';
+import { Badge, MyFace } from './Face';
 import { Challenge, Leaderboard, NewChallenge, Wall, type WallActions } from './GroupExtras';
 import { crew as startingCrew, freshState, iAm } from './seed';
 import { useStore } from './store';
@@ -19,7 +20,6 @@ import { Problem, useAction } from './useAction';
 import { Button, C, Choice, F, Field, H, num, P, Sheet, Tick } from './ui';
 
 const paceText = { done: 'Done for the week', 'on track': 'On track', 'at risk': 'No days to spare', missed: "Can't make it this week" };
-const COLORS = ['#1746d1', '#d3222a', '#f2b705', '#1d1f24', '#0f7b83', '#8a3fb0'];
 
 export function Group() {
   const { me, group, synced, offline } = useStore();
@@ -156,7 +156,7 @@ function LiveGroup() {
         )}
         <Button label="Add a commitment" onPress={() => setSheet('add')} />
       </Board>
-      {viewing && <MemberSheet member={viewing} mine={me!.id} crew={crew} commitments={g!.commitments} onClose={() => setViewing(null)}
+      {viewing && <MemberSheet member={members.find((m) => m.id === viewing.id) ?? viewing} members={members} mine={me!.id} crew={crew} commitments={g!.commitments} onClose={() => setViewing(null)}
         splits={viewing.id === me!.id ? s.splits : g!.members.find((m) => m.id === viewing.id)?.splits ?? null}
         levels={viewing.id === me!.id ? sharedLevels(s) : g!.members.find((m) => m.id === viewing.id)?.levels ?? null}
         sharing={viewing.id === me!.id ? { ...share, set: (what, on) => act(() => setShare(what, on)) } : undefined}
@@ -258,7 +258,7 @@ function DemoGroup() {
   const setPosts = (fn: (p: Post[]) => Post[]) => update((o) => ({ ...o, posts: fn(o.posts ?? []) }));
   const [viewing, setViewing] = useState<Member | null>(null);
   const crew: Crew = { logs: { [ME]: s }, checkIns: s.checkIns };
-  const members = s.members.map((m) => (m.id === ME ? { ...m, name: `${m.name} (you)`, gamble: s.wager?.week === weekOf(today)[0] ? s.wager.net : 0 } : m));
+  const members = s.members.map((m) => (m.id === ME ? { ...m, name: `${m.name} (you)`, face: s.face, gamble: s.wager?.week === weekOf(today)[0] ? s.wager.net : 0 } : m));
   const mineToday = (c: Commitment) => (x: { member: string; commitment: string; date: string }) => x.member === ME && x.commitment === c.id && x.date === today;
   return (
     <>
@@ -278,7 +278,7 @@ function DemoGroup() {
       {challenge && <NewChallenge onClose={() => setChallenge(false)} onSave={async (c) => { update((o) => ({ ...o, commitments: [...o.commitments, { ...c, id: uid() }] })); return ''; }} />}
       {adding && <AddCommitment onClose={() => setAdding(false)} onSave={async (c) => { update((o) => ({ ...o, commitments: [...o.commitments, { ...c, id: uid() }] })); return ''; }} />}
       {viewing && (
-        <MemberSheet member={viewing} mine={ME} crew={crew} commitments={s.commitments} onClose={() => setViewing(null)}>
+        <MemberSheet member={members.find((m) => m.id === viewing.id) ?? viewing} members={members} mine={ME} crew={crew} commitments={s.commitments} onClose={() => setViewing(null)}>
           <Button label="Invite friends" onPress={() => { setViewing(null); setInviting(true); }} />
           <Button kind="quiet" label={`I'm ${viewing.name}`} onPress={() => { update((o) => iAm(o, viewing.id)); setViewing(null); }} />
         </MemberSheet>
@@ -343,7 +343,7 @@ function Board({ name, crew, members, mine, commitments: agreed, posts, wall, ow
         <View style={{ margin: 20, marginBottom: 0, borderRadius: 16, padding: 16, gap: 10, backgroundColor: C.fill }}>
           <P size={14} color={C.soft} bold>Your accountability partner</P>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Badge name={buddy.name} i={members.indexOf(buddy)} />
+            <Badge m={buddy} members={members} />
             <View style={{ flex: 1 }}><P size={18} bold>{buddy.name}</P><P size={15} color={C.soft}>{todayLine(crew, buddy.id, today)}</P></View>
             <Button small label="Check on them" onPress={() => onNudge?.(buddy, `Hey ${buddy.name}, how's today going? What's one thing I can hold you to?`)} />
           </View>
@@ -352,16 +352,16 @@ function Board({ name, crew, members, mine, commitments: agreed, posts, wall, ow
       )}
       <View style={{ padding: 20 }}>
         <H>Members</H>
-        {members.map((m, i) => (
+        {members.map((m) => (
           <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={m.id === mine ? 'See your page' : `See ${m.name}'s page`} onPress={() => onMember(m)}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, borderBottomWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
-            <Badge name={m.name} i={i} />
+            <Badge m={m} members={members} />
             <View style={{ flex: 1 }}><P size={18} bold>{m.name}</P><P size={15} color={C.soft}>{m.waiting ? "Hasn't joined yet" : `${todayLine(crew, m.id, today)}${m.id !== mine && m.partner === mine ? '. Picked you as partner' : ''}`}</P></View>
             <Text style={{ fontSize: 26, color: C.soft }}>›</Text>
           </Pressable>
         ))}
       </View>
-      <Leaderboard crew={crew} members={joined} />
+      <Leaderboard crew={crew} members={joined} all={members} />
       {footer}
       </>}
       {view === 'wall' && <Wall posts={posts} members={members} mine={mine} owner={owner} actions={wall} />}
@@ -388,7 +388,7 @@ function Board({ name, crew, members, mine, commitments: agreed, posts, wall, ow
               return (
                 <View key={m.id} style={{ gap: 8 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 }}>
-                    <Badge name={m.name} i={members.indexOf(m)} />
+                    <Badge m={m} members={members} />
                     <View style={{ flex: 1 }}><P bold>{m.name}</P><P size={15} color={bad ? C.red : C.soft}>{paceText[w.pace]}</P></View>
                     {m.id !== mine && w.need > 0 && <Button small kind="quiet" label="Nudge" onPress={() => onNudge?.(m, `Hey ${m.name}, you have ${w.need} to go on "${c.name}" this week. You've got this!`)} />}
                     <Text style={{ fontFamily: F.big, fontSize: 28, color: C.ink, minWidth: 40, textAlign: 'right' }}>{w.count}/{c.perWeek}</Text>
@@ -421,8 +421,8 @@ function Board({ name, crew, members, mine, commitments: agreed, posts, wall, ow
 }
 
 /** One person's page: today, this week, then their calendar. children shows only for someone who hasn't joined. */
-function MemberSheet({ member: m, mine, crew, commitments, onClose, children, partner, onPartner, onNudge, splits, levels, sharing, error = '' }: {
-  member: Member; mine: string; crew: Crew; commitments: Commitment[]; onClose: () => void; children?: ReactNode;
+function MemberSheet({ member: m, members, mine, crew, commitments, onClose, children, partner, onPartner, onNudge, splits, levels, sharing, error = '' }: {
+  member: Member; members: Member[]; mine: string; crew: Crew; commitments: Commitment[]; onClose: () => void; children?: ReactNode;
   partner?: string; onPartner?: (id: string | null) => void; onNudge?: () => void; error?: string;
   /** null when they keep them private. Left out in the preview. */
   splits?: Split[] | null; levels?: SharedLevels | null; sharing?: Sharing & { set: (what: keyof Sharing, on: boolean) => void };
@@ -438,7 +438,12 @@ function MemberSheet({ member: m, mine, crew, commitments, onClose, children, pa
   const day = log.days[today], goals = goalScore(log, today), run = streak(log, today);
   return (
     <Sheet title={m.name} onClose={onClose}>
-      {m.id !== mine && <P size={15} color={C.soft}>Only {m.name} can change this.</P>}
+      {m.id === mine ? <MyFace m={m} members={members} /> : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+          <Badge m={m} members={members} size={92} />
+          <View style={{ flex: 1 }}><P size={15} color={C.soft}>Only {m.name} can change this page.</P></View>
+        </View>
+      )}
       <View style={{ backgroundColor: C.fill, borderRadius: 16, padding: 16, gap: 8 }}>
         <P size={15} color={C.soft}>Today</P>
         <H>{todayLine(crew, m.id, today)}</H>
@@ -520,11 +525,6 @@ function SplitView({ split }: { split: Split }) {
     </View>
   );
 }
-const Badge = ({ name, i }: { name: string; i: number }) => (
-  <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS[i % COLORS.length], alignItems: 'center', justifyContent: 'center' }}>
-    <Text style={{ fontFamily: F.big, fontSize: 20, color: i % COLORS.length === 2 ? C.ink : C.white }}>{[...name][0]?.toUpperCase()}</Text>
-  </View>
-);
 /** The most useful line about someone's day. */
 const todayLine = (crew: Crew, id: string, today: string) => {
   const d = crew.logs[id]?.days[today];

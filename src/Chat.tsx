@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keyOf, type Member, type Message } from './logic';
+import { Badge } from './Face';
 import { SentPhoto, SharePhoto } from './SharePhoto';
 import { useStore } from './store';
 import { Button, C, Field, H, Icon, P, Sheet, WIDTH } from './ui';
@@ -13,7 +14,7 @@ const dayOf = (at: string) => new Date(at).toLocaleDateString('en-US', { weekday
 const nameOf = (members: Member[], id?: string) => members.find((m) => m.id === id)?.name ?? 'Someone';
 
 /** The part of a web page the keyboard leaves free. Safari slides the page under the keyboard instead of shrinking it. */
-function useFreeArea() {
+export function useFreeArea() {
   const [area, setArea] = useState<{ top: number; height: number } | null>(null);
   useEffect(() => {
     const v = Platform.OS === 'web' ? window.visualViewport : null;
@@ -98,7 +99,12 @@ export function ChatScreen({ title, chat, members, mine, owner, onSend, onRemove
               <View key={m.id} style={{ gap: 6 }}>
                 {newDay && <View style={{ alignItems: 'center', paddingVertical: 6 }}><P size={14} color={C.soft}>{dayOf(m.at)}</P></View>}
                 <View style={{ alignSelf: own ? 'flex-end' : 'flex-start', maxWidth: '84%', gap: 4, alignItems: own ? 'flex-end' : 'flex-start' }}>
-                  {!!line && <P size={14} color={C.soft} bold>{line}</P>}
+                  {!!line && (own ? <P size={14} color={C.soft} bold>{line}</P> : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Badge m={members.find((x) => x.id === m.member)} members={members} size={28} />
+                      <View style={{ flexShrink: 1 }}><P size={14} color={C.soft} bold>{line}</P></View>
+                    </View>
+                  ))}
                   {m.photo && (
                     <Pressable accessibilityRole="button" accessibilityLabel={`Progress pic from ${who}`} onPress={() => setView(m)} style={{ width: 210 }}><SentPhoto id={m.id} /></Pressable>
                   )}

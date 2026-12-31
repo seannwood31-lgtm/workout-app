@@ -54,6 +54,10 @@ Reminders are calendar files in `public/`, because a website can't alert a phone
 
 `src/SharePhoto.tsx`. Photos are re-encoded, so no location data goes with them, and stored as rows in `message_photos` rather than files with links. Only `send_photo()` can add one, and it refuses anyone under 18 or with no birth date saved. Deleting the message, leaving the group or deleting the account removes the photo.
 
+### Profile pictures
+
+`src/Face.tsx` sets and shows them. The phone cuts the photo to a 256-pixel square before sending it, so no location data goes with it. They are rows in `faces`, readable only by the person and their group, and each phone downloads one again only when its `version` changes. `faces` goes with the account.
+
 ## Degen tab
 
 `src/degen.ts` has the rules for blackjack, roulette and the fight, and `src/Degen.tsx` and `src/Fight.tsx` draw them. Blackjack and roulette bet this week's leaderboard points, never money, and need a birth date showing 18 or older. The server deals, spins and keeps score (`supabase/migrations/20261231002000_gamble_points.sql`), so a result can't be faked and the deck can't be read. Someone can bet a fifth of the points they earned this week, plus winnings, minus losses, so a fifth is the most they can lose. Winnings have no cap. Group mates can also bet points on a fight at American odds (`supabase/migrations/20261231010000_fight_bets.sql`): the other person has to accept, the odds are fixed when the bet is offered, the loser pays the winner, and the same weekly limit covers all three games. The odds sums in `src/degen.ts` and that migration have to match. Logs, streaks and Discipline Scores don't change. The preview plays the same rules on the phone (`src/table.ts`). `private.week_points()` has to match `weekPoints()` in `src/logic.ts`. The fight uses only what a group can already see: logged lifts, shared body levels and points earned over 1 week, 2 weeks or 1 month (gambling doesn't count). Whoever has the edge is favored (up to 92%), and whoever has more points lands the better punches.
@@ -68,6 +72,14 @@ Targets come from [Strength Level](https://strengthlevel.com/strength-standards)
 ## How workouts are built
 
 `src/plan.ts` puts the heavy compound lift first, then lighter compounds, then single-muscle work. One body part gets 9 to 13 sets, near the 10 sets a week per muscle in [ACSM's 2026 guidelines](https://acsm.org/resistance-training-guidelines-update-2026/). Exercise choices are our own. The suggested protein target is 1.6 g per kg of body weight.
+
+## Plan my month by chat
+
+`src/ask.ts` reads requests like "chest twice a week, abs 3 days a week, cardio daily" and `src/PlanChat.tsx` is the chat. It is a set of rules inside the app, with no AI service, account or cost. It knows body parts, days, how often, minutes, home or gym, and changes like "move chest to Friday". Anything else gets "I didn't catch a workout in that". To teach it a word, add it to a `say(...)` line and a case to `tests/ask.test.ts`.
+
+## Help tab
+
+It opens `GUIDE_URL` in `src/config.ts`. For now that is `public/guide.pdf`, a copy of the Canva slideshow, because the Canva editing link asks visitors to sign in. Once there is a public view link from Canva, put it there and delete the PDF.
 
 ## Commands
 

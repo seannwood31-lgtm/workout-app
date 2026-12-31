@@ -14,7 +14,7 @@ export const db: SupabaseClient | null = DEMO ? null : createClient(SUPABASE_URL
 export type Group = {
   id: string; name: string; code: string; owner: string;
   /** splits or levels is null for someone who keeps theirs private. */
-  members: { id: string; name: string; partner?: string; splits: Split[] | null; levels: SharedLevels | null; gamble: number }[];
+  members: { id: string; name: string; face?: string; partner?: string; splits: Split[] | null; levels: SharedLevels | null; gamble: number }[];
   commitments: Commitment[];
   checkIns: CheckIn[];
   posts: Post[];
@@ -74,7 +74,16 @@ export async function pullChat(group: string): Promise<Message[]> {
 }
 /** Photos already opened, so the chat doesn't fetch them again. Never saved on the phone. */
 const opened = new Map<string, string>();
-export const forgetPhotos = () => opened.clear();
+export const forgetPhotos = () => { opened.clear(); faces.clear(); };
+/** Profile pictures already fetched, by person. Only a changed one is fetched again. */
+const faces = new Map<string, { version: string; data: string }>();
+async function pullFaces(ids: string[]) {
+  const now = must(await db!.from('faces').select('id, version').in('id', ids)) ?? [];
+  const fresh = now.filter((f) => faces.get(f.id)?.version !== f.version).map((f) => f.id as string);
+  for (const f of fresh.length ? must(await db!.from('faces').select('id, version, data').in('id', fresh)) ?? [] : [])
+    if (String(f.data).startsWith('data:image/jpeg;base64,')) faces.set(f.id, { version: f.version, data: f.data });
+  for (const id of [...faces.keys()]) if (!now.some((f) => f.id === id)) faces.delete(id);
+}
 export async function pullPhoto(message: string): Promise<string | null> {
   const had = opened.get(message);
   if (had) return had;
@@ -101,12 +110,13 @@ export async function pullGroup(today: string): Promise<Group | null> {
     pullChat(g.id),
     db!.from('degen_weeks').select('user_id, net').eq('week', weekOf(today)[0]).in('user_id', ids).then(must),
     db!.from('fight_bets').select('id, week, sender, rival, days, chance, odds, bet, win, state, sender_won, seed, seen').eq('week', weekOf(today)[0]).order('created_at', { ascending: false }).limit(50).then(must),
+    pullFaces(ids),
   ]);
   const logs: Record<string, Log> = {}, list: Group['members'] = [];
   for (const m of members) {
     const p = m.people as unknown as { name: string; goals: unknown; partner: string | null; splits: unknown; share_splits: boolean; levels: unknown; share_levels: boolean } | null;
     if (!p) continue;
-    list.push({ gamble: gambled?.find((x) => x.user_id === m.user_id)?.net ?? 0, id: m.user_id, name: p.name, splits: p.share_splits ? readSplits(p.splits) : null, levels: p.share_levels ? readLevels(p.levels) : null, ...(p.partner && ids.includes(p.partner) ? { partner: p.partner } : {}) });
+    list.push({ gamble: gambled?.find((x) => x.user_id === m.user_id)?.net ?? 0, id: m.user_id, name: p.name, face: faces.get(m.user_id)?.data, splits: p.share_splits ? readSplits(p.splits) : null, levels: p.share_levels ? readLevels(p.levels) : null, ...(p.partner && ids.includes(p.partner) ? { partner: p.partner } : {}) });
     logs[m.user_id] = { goals: readGoals(p.goals), days: {} as Record<string, Day> };
   }
   for (const d of days) if (logs[d.user_id]) logs[d.user_id].days[d.date] = readDay(d.data);
@@ -147,6 +157,7 @@ export const explain = (e: unknown): string => {
   if (m.includes('no hand')) return 'That hand is over. Deal a new one.';
   if (m.includes('date on your phone')) return "Your phone's date looks off. Fix it, then try again.";
   if (m.includes('no group')) return "You're not in a group anymore.";
+  if (m.includes('faces_data')) return 'That picture is too big. Try another one.';
   if (m.includes('message_photos_data')) return 'That photo is too big. Try another one.';
   if (m.includes('too many')) return 'Too many tries. Wait a few minutes and try again.';
   return 'Something went wrong. Try again.';

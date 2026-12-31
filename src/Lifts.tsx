@@ -2,13 +2,15 @@ import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiftCard, LiftMenu, LiftPicture } from './LiftMenu';
-import { addDays, dateOf, emptyDay, monthGrid, uid } from './logic';
+import { addDays, dateOf, emptyDay, uid } from './logic';
 import { findMove, pictureOf } from './liftList';
 import { planMonth, removable, removePlan, usualDays } from './month';
 import {
   addToDay, dose, fromTemplate, generate, levelsOf, newDay, partById, rebuild, styleOf, swap, TEMPLATES, tipFor, togglePart,
   type Planned, type Split, type SplitDay,
 } from './plan';
+import { Chip, count, datesOf, Month, short } from './MonthGrid';
+import { PlanChat } from './PlanChat';
 import { useStore } from './store';
 import { levelName, PARTS, suggestWeight } from './strength';
 import { Button, C, Field, H, num, P, Sheet } from './ui';
@@ -17,6 +19,8 @@ type Open =
   | { at: 'part'; part: string }
   | { at: 'new' }
   | { at: 'month'; split?: string }
+  /** Planning the month by typing what you want. */
+  | { at: 'ask' }
   | { at: 'split'; split: string }
   | { at: 'day'; split: string; day: string }
   /** Choosing which split a generated workout goes into. */
@@ -25,7 +29,6 @@ type Open =
   | { at: 'lift'; day: SplitDay };
 
 const partNames = (ids: string[]) => ids.map((id) => partById(id)?.name).filter(Boolean).join(', ');
-const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export function Lifts({ openToday, openCalendar }: { openToday: () => void; openCalendar: (date: string) => void }) {
   const { s, update, group, share } = useStore();
@@ -47,6 +50,17 @@ export function Lifts({ openToday, openCalendar }: { openToday: () => void; open
         <Pressable accessibilityRole="button" accessibilityLabel="New split" onPress={() => setOpen({ at: 'new' })}
           style={({ pressed }) => ({ width: 52, height: 52, borderRadius: 26, backgroundColor: C.main, opacity: pressed ? 0.75 : 1, alignItems: 'center', justifyContent: 'center' })}>
           <Text style={{ fontSize: 32, lineHeight: 36, color: C.onMain }}>+</Text>
+        </Pressable>
+      </View>
+
+      <View style={{ paddingHorizontal: 20, paddingTop: 16 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Plan my month by chat" onPress={() => setOpen({ at: 'ask' })}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, padding: 16, backgroundColor: C.panel, opacity: pressed ? 0.8 : 1 })}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <H size={24} color={C.white}>Plan my month by chat</H>
+            <P size={15} color={C.white}>Type what you want to train and how often. You get workouts for the whole month.</P>
+          </View>
+          <Text style={{ fontSize: 26, color: C.white }}>›</Text>
         </Pressable>
       </View>
 
@@ -129,6 +143,7 @@ export function Lifts({ openToday, openCalendar }: { openToday: () => void; open
         <NewSplit onClose={close} onPick={(x) => { setSplits((list) => [...list, x]); setOpen({ at: 'split', split: x.id }); }} make={(t) => fromTemplate(t, levels, how)} />
       )}
       {open?.at === 'month' && <MonthSheet first={open.split} onClose={close} openCalendar={openCalendar} />}
+      {open?.at === 'ask' && <PlanChat onClose={close} openCalendar={openCalendar} />}
       {open?.at === 'split' && split && (
         <SplitSheet split={split} onClose={close} onDay={(id) => setOpen({ at: 'day', split: split.id, day: id })}
           onName={(name) => setSplit(split.id, (o) => ({ ...o, name }))}
@@ -210,63 +225,6 @@ function UseIt({ title, moves, openToday }: { title: string; moves: Planned[]; o
     </View>
   );
 }
-
-const short = (d: string) => dateOf(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-type Cell = { fill?: boolean; dot?: boolean; off?: boolean; label?: string; press?: () => void };
-/** A month to tap or to look at, up to a year ahead. */
-function Month({ start, onMonth, cell }: { start: string; onMonth?: (dates: string[]) => void; cell: (d: string) => Cell }) {
-  const { today } = useStore();
-  const [at, setAt] = useState(() => new Date(dateOf(start).getFullYear(), dateOf(start).getMonth(), 1, 12));
-  const now = dateOf(today), ahead = (at.getFullYear() - now.getFullYear()) * 12 + at.getMonth() - now.getMonth();
-  const move = (n: number) => {
-    const next = new Date(at.getFullYear(), at.getMonth() + n, 1, 12);
-    setAt(next); onMonth?.(datesOf(next));
-  };
-  return (
-    <View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View style={{ flex: 1 }}><H size={22}>{at.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</H></View>
-        <Turn label="Previous month" sign="‹" off={ahead <= 0} onPress={() => move(-1)} />
-        <Turn label="Next month" sign="›" off={ahead >= 12} onPress={() => move(1)} />
-      </View>
-      <View style={{ flexDirection: 'row', marginTop: 8 }}>
-        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <Text key={i} style={{ flex: 1, textAlign: 'center', fontSize: 14, color: C.soft }}>{d}</Text>)}
-      </View>
-      {monthGrid(at.getFullYear(), at.getMonth()).map((week, w) => (
-        <View key={w} style={{ flexDirection: 'row' }}>
-          {week.map((d, i) => {
-            if (!d) return <View key={i} style={{ flex: 1 }} />;
-            const c = cell(d);
-            return (
-              <Pressable key={d} disabled={c.off || !c.press} accessibilityRole={c.press ? 'checkbox' : undefined} aria-checked={c.press ? !!c.fill : undefined} aria-disabled={c.off}
-                accessibilityLabel={`${short(d)}${c.label ? `, ${c.label}` : ''}`} onPress={c.press} style={{ flex: 1, alignItems: 'center', paddingVertical: 3, minHeight: 56 }}>
-                <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fill ? C.main : 'transparent', borderWidth: d === today ? 2 : 0, borderColor: C.ink }}>
-                  <Text style={{ fontSize: 16, fontWeight: '600', color: c.fill ? C.onMain : c.off ? '#a4abba' : C.ink }}>{dateOf(d).getDate()}</Text>
-                </View>
-                {c.label ? <Text numberOfLines={1} style={{ fontSize: 11, color: C.soft, maxWidth: '100%' }}>{c.label}</Text>
-                  : <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 3, backgroundColor: c.dot ? C.ink : 'transparent' }} />}
-              </Pressable>
-            );
-          })}
-        </View>
-      ))}
-    </View>
-  );
-}
-const datesOf = (d: Date) => monthGrid(d.getFullYear(), d.getMonth()).flat().filter((x): x is string => !!x);
-const Turn = ({ label, sign, off, onPress }: { label: string; sign: string; off: boolean; onPress: () => void }) => (
-  <Pressable accessibilityRole="button" accessibilityLabel={label} aria-disabled={off} disabled={off} onPress={onPress}
-    style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.fill, opacity: off ? 0.4 : 1, alignItems: 'center', justifyContent: 'center' }}>
-    <Text style={{ fontSize: 26, lineHeight: 30, color: C.ink }}>{sign}</Text>
-  </Pressable>
-);
-
-const Chip = ({ label, on, role, onPress }: { label: string; on: boolean; role: 'checkbox' | 'radio'; onPress: () => void }) => (
-  <Pressable accessibilityRole={role} aria-checked={on} accessibilityLabel={label} onPress={onPress}
-    style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22, backgroundColor: on ? C.main : C.fill }}>
-    <Text style={{ fontSize: 15, fontWeight: '600', color: on ? C.onMain : C.ink }}>{label}</Text>
-  </Pressable>
-);
 
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 /** Lays a split out over a whole month, and shows it before anything is saved. */

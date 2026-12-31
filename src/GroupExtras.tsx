@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { addDays, challengeStanding, dateOf, leaderboard, weekOf, type Commitment, type Crew, type Member, type Post } from './logic';
+import { Badge } from './Face';
 import { useStore } from './store';
 import { Button, C, Choice, F, Field, H, num, P, Sheet, Tick } from './ui';
 
 const short = (d: string) => dateOf(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
-export function Leaderboard({ crew, members }: { crew: Crew; members: Member[] }) {
+/** all is everyone in the group's order, so colors match the member list. */
+export function Leaderboard({ crew, members, all }: { crew: Crew; members: Member[]; all: Member[] }) {
   const { today } = useStore();
   const rows = leaderboard(crew, members, today);
   return (
@@ -16,6 +18,7 @@ export function Leaderboard({ crew, members }: { crew: Crew; members: Member[] }
       {rows.map(({ member: m, points, place, earned, gamble }) => (
         <View key={m.id} accessibilityLabel={`${place}. ${m.name}, ${points} points${gamble ? `, ${earned} earned and ${Math.abs(gamble)} ${gamble > 0 ? 'won' : 'lost'} gambling` : ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: place === 1 && points > 0 ? C.accent : C.white, borderRadius: 12, paddingHorizontal: 14, minHeight: 54 }}>
           <Text style={{ fontFamily: F.big, fontSize: 26, minWidth: 20, color: place === 1 && points > 0 ? C.onAccent : C.ink }}>{place}</Text>
+          <Badge m={m} members={all} size={36} />
           <View style={{ flex: 1 }}><P bold color={place === 1 && points > 0 ? C.onAccent : C.ink}>{m.name}</P>{gamble !== 0 && <P size={14} color={place === 1 && points > 0 ? C.onAccent : C.soft}>{earned} earned, {gamble > 0 ? `+${gamble}` : `−${-gamble}`} gambling</P>}</View>
           <Text style={{ fontFamily: F.big, fontSize: 26, color: place === 1 && points > 0 ? C.onAccent : C.ink }}>{points}</Text>
         </View>
@@ -131,7 +134,10 @@ export function Wall({ posts, members, mine, owner, actions }: { posts: Post[]; 
         const own = p.member === mine, on = p.taps.includes(mine), prayer = p.kind === 'prayer', n = p.taps.length;
         return (
           <View key={p.id} style={{ borderTopWidth: 1, borderColor: C.line, paddingTop: 14, gap: 8 }}>
-            <P size={14} color={C.soft} bold>{members.find((m) => m.id === p.member)?.name ?? 'Someone'} · {prayer ? 'Prayer request' : 'Win'} · {new Date(p.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</P>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Badge m={members.find((m) => m.id === p.member)} members={members} size={32} />
+              <View style={{ flex: 1 }}><P size={14} color={C.soft} bold>{members.find((m) => m.id === p.member)?.name ?? 'Someone'} · {prayer ? 'Prayer request' : 'Win'} · {new Date(p.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</P></View>
+            </View>
             <P size={18}>{p.text}</P>
             {p.answered && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Tick color={C.ink} /><P bold>Answered</P></View>}
             {n > 0 && <P size={15} color={C.soft}>{n} {n === 1 ? 'person' : 'people'} {prayer ? 'prayed' : 'cheered'}</P>}
