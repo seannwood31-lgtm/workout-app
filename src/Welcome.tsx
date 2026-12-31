@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import { sendReset } from './reset';
 import { useStore } from './store';
 import { Button, C, F, Field, H, P, WIDTH } from './ui';
 import { Problem, useAction } from './useAction';
@@ -32,7 +33,8 @@ export const useNight = (on: boolean) => useEffect(() => {
 export function Welcome({ onStart }: { onStart: (invited: boolean) => void }) {
   const { s, signIn, signUp, invite } = useStore();
   const pad = useSafeAreaInsets();
-  const [page, setPage] = useState<'hello' | 'new' | 'old'>('hello');
+  const [page, setPage] = useState<'hello' | 'new' | 'old' | 'lost'>('hello');
+  const [mailed, setMailed] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   useNight(page === 'hello');
@@ -47,7 +49,7 @@ export function Welcome({ onStart }: { onStart: (invited: boolean) => void }) {
     return () => { live = false; };
   }, [rise]);
   const logged = Object.values(s.days).some((d) => d.exercises.length);
-  const open = (p: typeof page) => { setPage(p); setError(''); };
+  const open = (p: typeof page) => { setPage(p); setError(''); setMailed(false); };
 
   if (page === 'hello') return (
     <View style={{ flex: 1, alignItems: 'center', backgroundColor: NIGHT }}>
@@ -66,6 +68,25 @@ export function Welcome({ onStart }: { onStart: (invited: boolean) => void }) {
     </View>
   );
 
+  if (page === 'lost') {
+    const send = async () => {
+      if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Check your email address.');
+      if (await act(() => sendReset(email))) setMailed(true);
+    };
+    return (
+      <Paper onBack={() => open('old')} foot={mailed ? <Night label="Back to sign in" onPress={() => open('old')} /> : <Night disabled={busy} label={busy ? 'One moment' : 'Email me a link'} onPress={send} />}>
+        <H size={38}>{mailed ? 'Check your email' : 'Forgot your password?'}</H>
+        {mailed ? <P>If {email.trim()} has an account, a link to pick a new password is on its way. It can take a few minutes. Look in spam too.</P> : (
+          <>
+            <P>Type the email you signed up with, and we'll send a link to pick a new password.</P>
+            <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" onSubmitEditing={send} />
+            <Problem text={error} />
+          </>
+        )}
+      </Paper>
+    );
+  }
+
   const fresh = page === 'new';
   const go = () => {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Check your email address.');
@@ -82,7 +103,8 @@ export function Welcome({ onStart }: { onStart: (invited: boolean) => void }) {
       <Problem text={error} />
       {fresh && logged && <P size={15}>The workouts already on this phone will be saved to your account.</P>}
       {fresh && <P size={15} color={C.soft}>If you join a group, it sees your name, workouts, goals and habits. Everything else stays private.</P>}
-      <View style={{ alignItems: 'flex-start' }}>
+      <View style={{ alignItems: 'flex-start', gap: 10 }}>
+        {!fresh && <Button small kind="quiet" label="Forgot password?" onPress={() => open('lost')} />}
         <Button small kind="quiet" label={fresh ? 'I already have an account' : 'Make a new account'} onPress={() => open(fresh ? 'old' : 'new')} />
       </View>
     </Paper>

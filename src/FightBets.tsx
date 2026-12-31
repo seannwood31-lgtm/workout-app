@@ -11,7 +11,7 @@ const pts = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'point' : '
 type Quote = { odds: number; room: number; theirs: number };
 
 /** Puts points on a fight against a group mate. Give it a key per rival and range, so a new pick starts over. */
-export function BetOn({ rival, name, days }: { rival: string; name: string; days: number }) {
+export function BetOn({ rival, name, days, onSent }: { rival: string; name: string; days: number; onSent: () => void }) {
   const { today, sync, group, me } = useStore();
   const adult = useAdult();
   const [q, setQ] = useState<Quote | null>(null);
@@ -23,7 +23,7 @@ export function BetOn({ rival, name, days }: { rival: string; name: string; days
     const why = await sync();
     if (why) return why;
     const got = await rpc('fight_odds', { today, rival, days }) as Quote;
-    if (live.current) { setQ(got); setBet((b) => Math.min(b || leastBet(got.odds), mostBet(got.odds, got.room, got.theirs))); }
+    if (live.current) { setQ(got); setBet((b) => Math.min(b || Math.max(10, leastBet(got.odds)), mostBet(got.odds, got.room, got.theirs))); }
   };
   useEffect(() => { live.current = true; if (adult) act(load); return () => { live.current = false; }; /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [adult]);
   if (adult === false) return null;
@@ -49,7 +49,7 @@ export function BetOn({ rival, name, days }: { rival: string; name: string; days
                   <Button disabled={busy} label={`Challenge ${name} for ${pts(bet)}`} onPress={() => act(async () => {
                     let why = '';
                     try { await rpc('fight_offer', { today, rival, days, bet, odds: q.odds }); } catch (e) { why = explain(e); }
-                    return why ? (await load().catch(() => {}), why) : sync();
+                    return why ? (await load().catch(() => {}), why) : (await sync(), onSent());
                   })} />
                   <P size={14} color={C.soft}>Real leaderboard points, no real money. The 20% weekly limit covers fights, blackjack and roulette together. You can bet up to {pts(most)} on this one.</P>
                 </>
@@ -98,7 +98,7 @@ export function Bets({ onWatch }: { onWatch: (f: FightBet) => void }) {
               : f.state === 'declined' ? 'No points changed hands.' : `Win and you get ${pts(get)}. Lose and you pay ${pts(risk)}. Your odds are ${line(sent ? f.odds : flip(f.odds))}.`}</P>
             {f.state === 'open' && !sent && ask && adult === undefined && <AskBirth why="When were you born? Betting points is for people 18 and older, even without real money." />}
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              {f.state === 'open' && !sent && !(ask && adult === undefined) && <View style={{ flex: 1 }}><Button disabled={busy} label="Accept and fight" onPress={() => (adult ? act(async () => {
+              {f.state === 'open' && !sent && !(ask && adult === undefined) && <View style={{ flex: 1 }}><Button disabled={busy} label="Accept" onPress={() => (adult ? act(async () => {
                 const why = await sync();
                 if (why) return why;
                 let got: { sender_won: boolean; seed: number };

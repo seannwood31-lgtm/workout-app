@@ -72,7 +72,7 @@ export function FightGame({ toTop }: { toTop: () => void }) {
       </View>
       {them && <Tape a={mine} b={them} />}
       <Button disabled={!them} label={them ? `Fight ${them.name}${mates.some((m) => m.id === rival) ? ' for fun' : ''}` : 'Pick someone to fight'} onPress={start} />
-      {them && mates.some((m) => m.id === rival) && <BetOn key={`${rival}-${days}`} rival={rival} name={them.name} days={span} />}
+      {them && mates.some((m) => m.id === rival) && <BetOn key={`${rival}-${days}`} rival={rival} name={them.name} days={span} onSent={toTop} />}
     </View>
   );
 }

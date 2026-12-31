@@ -125,6 +125,8 @@ export const run = async (q: PromiseLike<{ data: unknown; error: { message: stri
 export const explain = (e: unknown): string => {
   const m = String((e as { message?: string })?.message ?? e).toLowerCase();
   if (m.includes('fetch') || m.includes('network')) return "Can't reach the server. Check your connection and try again.";
+  if (m.includes('not authorized')) return "Password emails aren't switched on yet. Ask the person who runs the app.";
+  if (m.includes('rate limit') || m.includes('security purposes')) return 'Too many tries. Wait a few minutes and try again.';
   if (m.includes('invalid login')) return 'That email and password don\'t match. Check them, or make a new account.';
   if (m.includes('already registered')) return 'That email already has an account. Sign in instead.';
   if (m.includes('not confirmed')) return 'Open the email we sent you and confirm your address, then sign in.';
@@ -146,6 +148,6 @@ export const explain = (e: unknown): string => {
   if (m.includes('date on your phone')) return "Your phone's date looks off. Fix it, then try again.";
   if (m.includes('no group')) return "You're not in a group anymore.";
   if (m.includes('message_photos_data')) return 'That photo is too big. Try another one.';
-  if (m.includes('rate limit') || m.includes('too many')) return 'Too many tries. Wait a few minutes and try again.';
+  if (m.includes('too many')) return 'Too many tries. Wait a few minutes and try again.';
   return 'Something went wrong. Try again.';
 };

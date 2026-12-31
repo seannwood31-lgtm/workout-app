@@ -18,6 +18,8 @@ import { Today } from './src/Today';
 import { C, Icon, WIDTH } from './src/ui';
 import { Count } from './src/Chat';
 import { DEMO } from './src/config';
+import { NewPassword } from './src/NewPassword';
+import { opened } from './src/reset';
 import { Welcome } from './src/Welcome';
 
 const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group'], ['lifts', 'Lifts'], ['degen', 'Degen']] as const;
@@ -26,12 +28,14 @@ function Main() {
   const { s, today, me, group, unread } = useStore();
   const adult = useAdult(), fights = me && group ? fightsWaiting(group.fights, me.id, adult === false) : 0;
   const pad = useSafeAreaInsets();
+  const [reset, setReset] = useState(!!opened);
   const [tab, setTab] = useState<(typeof tabs)[number][0]>('today');
   // null follows today, so the screen moves on at midnight.
   const [picked, setPicked] = useState<string | null>(null);
   // The day the calendar opens on, after planning a month.
   const [look, setLook] = useState<string | undefined>();
   const setDate = (d: string) => setPicked(d === today ? null : d);
+  if (reset) return <><StatusBar style="dark" /><NewPassword onDone={() => setReset(false)} /></>;
   if (!me && !DEMO)
     return <><StatusBar style="light" /><Welcome onStart={(invited) => { setPicked(null); setLook(undefined); setTab(invited ? 'group' : 'today'); }} /></>;
   if (inSetup(s)) return <><StatusBar style={s.about?.at === 'finish' ? 'light' : 'dark'} /><Setup onDone={setTab} /></>;
