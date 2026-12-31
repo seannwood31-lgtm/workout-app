@@ -2,7 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DEMO, SUPABASE_KEY, SUPABASE_URL } from './config';
-import { addDays, type CheckIn, type Commitment, type Day, type Log, type Message, type Post, type State } from './logic';
+import { addDays, weekOf, type CheckIn, type Commitment, type Day, type Log, type Message, type Post, type State } from './logic';
 import type { Split } from './plan';
 import type { SharedLevels } from './strength';
 import { privateData, readDay, readGoals, readLevels, readSplits, sharedDay, type PrivateData, type Remote } from './sync';
@@ -13,7 +13,7 @@ export const db: SupabaseClient | null = DEMO ? null : createClient(SUPABASE_URL
 export type Group = {
   id: string; name: string; code: string; owner: string;
   /** splits or levels is null for someone who keeps theirs private. */
-  members: { id: string; name: string; partner?: string; splits: Split[] | null; levels: SharedLevels | null }[];
+  members: { id: string; name: string; partner?: string; splits: Split[] | null; levels: SharedLevels | null; gamble: number }[];
   commitments: Commitment[];
   checkIns: CheckIn[];
   posts: Post[];
@@ -88,7 +88,7 @@ export async function pullGroup(today: string): Promise<Group | null> {
   const since = addDays(today, -92);
   const members = must(await db!.from('group_members').select('user_id, people(name, goals, partner, splits, share_splits, levels, share_levels)').eq('group_id', g.id).order('joined_at')) ?? [];
   const ids = members.map((m) => m.user_id as string);
-  const [commitments, checks, days, posts, chat] = await Promise.all([
+  const [commitments, checks, days, posts, chat, gambled] = await Promise.all([
     db!.from('commitments').select('id, name, per_week, source, created_by, starts, days').eq('group_id', g.id).order('created_at').then(must),
     pages<{ commitment_id: string; user_id: string; date: string }>((a, b) =>
       db!.from('check_ins').select('commitment_id, user_id, date').gte('date', addDays(today, -92)).order('date').order('user_id').order('commitment_id').range(a, b)),
@@ -96,12 +96,13 @@ export async function pullGroup(today: string): Promise<Group | null> {
       db!.from('days').select('user_id, date, data').in('user_id', ids).gte('date', since).order('date').order('user_id').range(a, b)),
     db!.from('posts').select('id, user_id, kind, text, answered, created_at, post_taps(user_id)').eq('group_id', g.id).order('created_at', { ascending: false }).limit(100).then(must),
     pullChat(g.id),
+    db!.from('degen_weeks').select('user_id, net').eq('week', weekOf(today)[0]).in('user_id', ids).then(must),
   ]);
   const logs: Record<string, Log> = {}, list: Group['members'] = [];
   for (const m of members) {
     const p = m.people as unknown as { name: string; goals: unknown; partner: string | null; splits: unknown; share_splits: boolean; levels: unknown; share_levels: boolean } | null;
     if (!p) continue;
-    list.push({ id: m.user_id, name: p.name, splits: p.share_splits ? readSplits(p.splits) : null, levels: p.share_levels ? readLevels(p.levels) : null, ...(p.partner && ids.includes(p.partner) ? { partner: p.partner } : {}) });
+    list.push({ gamble: gambled?.find((x) => x.user_id === m.user_id)?.net ?? 0, id: m.user_id, name: p.name, splits: p.share_splits ? readSplits(p.splits) : null, levels: p.share_levels ? readLevels(p.levels) : null, ...(p.partner && ids.includes(p.partner) ? { partner: p.partner } : {}) });
     logs[m.user_id] = { goals: readGoals(p.goals), days: {} as Record<string, Day> };
   }
   for (const d of days) if (logs[d.user_id]) logs[d.user_id].days[d.date] = readDay(d.data);
@@ -113,7 +114,7 @@ export async function pullGroup(today: string): Promise<Group | null> {
   };
 }
 
-export const rpc = async (name: string, args?: Record<string, string>) => must(await db!.rpc(name, args));
+export const rpc = async (name: string, args?: Record<string, unknown>) => must(await db!.rpc(name, args));
 export const run = async (q: PromiseLike<{ data: unknown; error: { message: string } | null }>) => { must(await q); };
 
 /** Turns a database or network error into something a person can act on. */
@@ -130,6 +131,10 @@ export const explain = (e: unknown): string => {
   if (m.includes('group is full')) return 'That group is full. It already has 30 people.';
   if (m.includes('adults only')) return 'You need to be 18 or older to send progress pics.';
   if (m.includes('birth date needed')) return 'Close this and try again. We need your birth date first.';
+  if (m.includes('not enough points')) return "You don't have that many points left to bet.";
+  if (m.includes('finish your hand')) return 'You have a hand open already. Here it is.';
+  if (m.includes('no hand')) return 'That hand is over. Deal a new one.';
+  if (m.includes('date on your phone')) return "Your phone's date looks off. Fix it, then try again.";
   if (m.includes('no group')) return "You're not in a group anymore.";
   if (m.includes('message_photos_data')) return 'That photo is too big. Try another one.';
   if (m.includes('rate limit') || m.includes('too many')) return 'Too many tries. Wait a few minutes and try again.';

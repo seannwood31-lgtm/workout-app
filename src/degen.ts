@@ -1,4 +1,5 @@
-// The Degen tab's rules: blackjack, roulette and the fight. Pure, no React. Chips are pretend and only live on the phone.
+// The Degen tab's rules: blackjack, roulette and the fight. Pure, no React. The real app plays the
+// first two on the server, by the same rules; see table.ts.
 import { addDays, dayScore, type Log } from './logic.ts';
 import { levelName, liftByName, oneRepMax, PARTS, type SharedLevels } from './strength.ts';
 
@@ -11,8 +12,8 @@ const shuffle = <T>(list: T[], rng: Rng): T[] => {
   return a;
 };
 
-export const START_CHIPS = 1000;
-export const MIN_BET = 10;
+/** What can still be bet: a fifth of the points earned this week, plus winnings, minus losses. So nobody can lose more than that fifth. */
+export const room = (earned: number, net: number) => Math.max(0, Math.floor(earned / 5) + net);
 
 // ---- Blackjack: one fresh deck a hand, dealer stands on every 17, blackjack pays 3 to 2 --------
 
@@ -42,7 +43,7 @@ export const stand = (h: Hand): Hand => {
 };
 /** Twice the bet for exactly one more card. */
 export const double = (h: Hand): Hand => { const next = hit({ ...h, bet: h.bet * 2 }); return next.result ? next : stand(next); };
-/** How many chips a finished hand adds or takes. */
+/** How many points a finished hand adds or takes. */
 export const net = (h: Hand) => (h.result === 'blackjack' ? Math.floor(h.bet * 1.5) : h.result === 'win' ? h.bet : h.result === 'push' ? 0 : -h.bet);
 
 // ---- Roulette: a single-zero wheel ---------------------------------------------------------------
@@ -58,7 +59,7 @@ export const SPOTS: Record<string, { name: string; back: number; wins: (n: numbe
   low: { name: '1–18', back: 2, wins: (n) => n >= 1 && n <= 18 }, high: { name: '19–36', back: 2, wins: (n) => n >= 19 },
   d1: { name: '1–12', back: 3, wins: (n) => n >= 1 && n <= 12 }, d2: { name: '13–24', back: 3, wins: (n) => n >= 13 && n <= 24 }, d3: { name: '25–36', back: 3, wins: (n) => n >= 25 },
 };
-/** Chips on each spot: a name from SPOTS, or a number for that pocket. */
+/** Points on each spot: a name from SPOTS, or a number for that pocket. */
 export type Bets = Record<string, number>;
 export const staked = (b: Bets) => Object.values(b).reduce((a, x) => a + x, 0);
 export const spin = (rng: Rng) => Math.floor(rng() * 37);

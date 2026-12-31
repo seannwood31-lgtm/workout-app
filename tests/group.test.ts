@@ -44,3 +44,10 @@ test('the year in review counts the year and its longest streak', () => {
   assert.deepEqual([y.workouts, y.perfect, y.streak, y.month, y.favorite, y.pounds, y.records], [4, 4, 3, 'February', 'Bench press', 2000, 0]);
   assert.equal(yearReview(s, 2025, today).workouts, 1);
 });
+
+test('gambling moves the leaderboard but never the points earned', () => {
+  const a = only(freshState(start)), b = only(freshState(start));
+  a.days['2026-12-28'] = done(); b.days['2026-12-28'] = done(); b.days['2026-12-29'] = done();
+  const rows = L.leaderboard({ logs: { a, b }, checkIns: [] }, [{ id: 'a', name: 'a', gamble: 130 }, { id: 'b', name: 'b', gamble: -40 }], today);
+  assert.deepEqual(rows.map((r) => [r.member.id, r.points, r.earned, r.place]), [['a', 230, 100, 1], ['b', 160, 200, 2]]);
+});

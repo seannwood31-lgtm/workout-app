@@ -36,6 +36,8 @@ type Ctx = {
   loadChat: () => Promise<void>;
   /** Marks the chat read up to a message's time. */
   readChat: (at: string) => void;
+  /** Shows a gambling result on the leaderboard right away. */
+  noteGamble: (net: number) => void;
   invite: string | null;
   setInvite: (code: string | null) => void;
   /** Sends what changed here, then reads what changed elsewhere. Resolves to the problem, or ''. */
@@ -103,6 +105,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const same = (g: Group) => g.chat.length === chat.length && g.chat.every((m, i) => m.id === chat[i].id);
       setGroup((g) => (g?.id === id && !same(g) ? { ...g, chat } : g));
     } catch { /* The next check tries again, and the 30-second sync reports a lost connection. */ }
+  }, []);
+  const noteGamble = useCallback((net: number) => {
+    const id = saved.current.user;
+    setGroup((g) => g && { ...g, members: g.members.map((m) => (m.id === id ? { ...m, gamble: net } : m)) });
   }, []);
   const setInvite = useCallback((code: string | null) => { setInviteState(code); write(INVITE, code); }, []);
 
@@ -261,7 +267,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return '';
   };
   return (
-    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, unread, loadChat, readChat, invite, setInvite, sync, share, setShare, rename, joinInvited, signUp, signIn, signOut, deleteAccount }}>
+    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, unread, loadChat, readChat, noteGamble, invite, setInvite, sync, share, setShare, rename, joinInvited, signUp, signIn, signOut, deleteAccount }}>
       {children}
     </StoreContext.Provider>
   );

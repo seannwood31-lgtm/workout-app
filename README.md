@@ -55,7 +55,7 @@ Reminders are calendar files in `public/`, because a website can't alert a phone
 
 ## Degen tab
 
-`src/degen.ts` has the rules for blackjack, roulette and the fight, and `src/Degen.tsx` and `src/Fight.tsx` draw them. Chips are pretend, free and kept on the phone; blackjack and roulette need a birth date showing 18 or older. The fight uses only what a group can already see: logged lifts, shared body levels and points over 1 week, 2 weeks or 1 month. Whoever has the edge is favored (up to 92%), and whoever has more points lands the better punches.
+`src/degen.ts` has the rules for blackjack, roulette and the fight, and `src/Degen.tsx` and `src/Fight.tsx` draw them. Blackjack and roulette bet this week's leaderboard points, never money, and need a birth date showing 18 or older. The server deals, spins and keeps score (`supabase/migrations/20261231002000_gamble_points.sql`), so a result can't be faked and the deck can't be read. Someone can bet a fifth of the points they earned this week, plus winnings, minus losses, so a fifth is the most they can lose. Winnings have no cap. Logs, streaks and Discipline Scores don't change. The preview plays the same rules on the phone (`src/table.ts`). `private.week_points()` has to match `weekPoints()` in `src/logic.ts`. The fight uses only what a group can already see: logged lifts, shared body levels and points earned over 1 week, 2 weeks or 1 month (gambling doesn't count). Whoever has the edge is favored (up to 92%), and whoever has more points lands the better punches.
 
 ## How levels work
 

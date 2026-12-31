@@ -3,10 +3,13 @@ import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, Text, View,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path, Text as Words } from 'react-native-svg';
 import { AskBirth, useAdult } from './Adult';
-import { colorOf, deal, double, hit, MIN_BET, net, settle, spin, SPOTS, staked, stand, START_CHIPS, total, WHEEL, type Bets, type Card, type Hand } from './degen';
+import { DEMO } from './config';
+import { colorOf, SPOTS, staked, total, WHEEL, type Bets, type Card } from './degen';
 import { FightGame } from './Fight';
 import { useStore } from './store';
+import { table, type Seat, type Seen, type Table } from './table';
 import { Button, C, Choice, F, H, P } from './ui';
+import { Problem, useAction } from './useAction';
 
 const FELT = '#0d4f33', RED = '#c4242c', BLACK = '#1b1d22', GREEN = '#14804a';
 const fill = { red: RED, black: BLACK, green: GREEN };
@@ -32,30 +35,57 @@ function Adults({ children }: { children: ReactNode }) {
   if (adult) return children;
   return (
     <View style={{ padding: 20, gap: 16 }}>
-      {adult === undefined ? <AskBirth why="When were you born? Blackjack and roulette are for people 18 and older, even with pretend chips." />
+      {adult === undefined ? <AskBirth why="When were you born? Blackjack and roulette are for people 18 and older, even without real money." />
         : <P>Blackjack and roulette are for people 18 and older. You can still fight.</P>}
     </View>
   );
 }
 
-const useChips = () => {
-  const { s, update } = useStore();
-  return { chips: s.chips ?? START_CHIPS, add: (n: number) => update((o) => ({ ...o, chips: Math.max(0, (o.chips ?? START_CHIPS) + n) })) };
-};
-function Bank({ chips, table = 0, busy, onRefill }: { chips: number; /** Chips bet but not settled. */ table?: number; busy: boolean; onRefill: () => void }) {
+/** Your seat at the table: what you can bet, and one play at a time. */
+function useSeat() {
+  const { s, today, update, sync, noteGamble } = useStore();
+  const now = useRef({ s, today, update, sync, noteGamble });
+  now.current = { s, today, update, sync, noteGamble };
+  const [seat, setSeat] = useState<Seat | null>(null);
+  const { busy, error, act } = useAction();
+  const game = () => table(now.current.today, () => now.current.s, now.current.update);
+  /** Shows new totals. Called once the cards or the wheel have shown the result. */
+  const show = (x: Seat) => { setSeat(x); now.current.noteGamble(x.net); };
+  const sit = async () => {
+    // The server counts the points it has, so send today's first.
+    const why = DEMO ? '' : await now.current.sync();
+    if (why) return why;
+    setSeat(await game().sit());
+  };
+  useEffect(() => { act(sit); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [today]);
+  const play = async <T extends Seat>(fn: (t: Table) => Promise<T>): Promise<T | null> => {
+    let out: T | null = null;
+    await act(async () => { try { out = await fn(game()); } catch (e) { await sit().catch(() => {}); throw e; } });
+    return out;
+  };
+  return { seat, show, play, busy, error, retry: () => act(sit) };
+}
+function Bank({ seat, table: on = 0 }: { seat: Seat; /** Points bet but not settled. */ table?: number }) {
+  // A hand still being played is a bet, not a loss yet.
+  const open = seat.hand && !seat.hand.result ? seat.hand.bet : 0, most = Math.floor(seat.earned / 5), net = seat.net + open;
+  on += open;
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-        <Text style={{ fontFamily: F.big, fontSize: 36, color: C.ink }}>{say(chips)}</Text><P color={C.soft}>{table ? `chips left, ${say(table)} on the table` : 'chips'}</P>
+        <Text style={{ fontFamily: F.big, fontSize: 36, color: C.ink }}>{say(seat.room - on + open)}</Text><P color={C.soft}>{on ? `points left, ${say(on)} on the table` : seat.room === 1 ? 'point to bet' : 'points to bet'}</P>
       </View>
-      <P size={14} color={C.soft}>Pretend chips, just for fun. They're free, and they can't be bought or cashed out.</P>
-      {chips < MIN_BET && !busy && <Button kind="yellow" label={`Get ${say(START_CHIPS)} free chips`} onPress={onRefill} />}
+      <P size={15}>{say(seat.earned)} earned this week{net ? `, ${say(Math.abs(net))} ${net > 0 ? 'won' : 'lost'} gambling` : ''}</P>
+      <P size={14} color={C.soft}>These are your real leaderboard points. The most you can lose in a week is 20% of what you earn, {say(most)} right now. No real money.</P>
+      {seat.room === 0 && !seat.hand && <P bold>{seat.earned < 5 ? 'Earn some points first. Workouts and daily goals both count.' : "You're out until you earn more. Go work out."}</P>}
     </View>
   );
 }
-const Outcome = ({ title, chips }: { title: string; chips: number }) => (
+const Wait = ({ error, retry }: { error: string; retry: () => void }) => (
+  <View style={{ padding: 20, gap: 16 }}>{error ? <><Problem text={error} /><Button kind="quiet" label="Try again" onPress={retry} /></> : <P color={C.soft}>Counting your points.</P>}</View>
+);
+const Outcome = ({ title, won }: { title: string; won: number }) => (
   <View accessibilityLiveRegion="polite" style={{ alignItems: 'center' }}>
-    <H size={30}>{title}</H><P bold color={chips < 0 ? C.red : C.ink}>{chips > 0 ? `You win ${say(chips)}` : chips < 0 ? `You lose ${say(-chips)}` : 'Your bet comes back'}</P>
+    <H size={30}>{title}</H><P bold color={won < 0 ? C.red : C.ink}>{won ? `You ${won > 0 ? 'win' : 'lose'} ${say(Math.abs(won))} ${Math.abs(won) === 1 ? 'point' : 'points'}` : 'Your bet comes back'}</P>
   </View>
 );
 const Add = ({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) => (
@@ -65,10 +95,11 @@ const Add = ({ label, onPress, disabled }: { label: string; onPress: () => void;
 // ---- Blackjack ---------------------------------------------------------------------------------
 
 const RANK = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'], SUIT = ['♠', '♥', '♦', '♣'], SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
-const Playing = ({ card, down }: { card: Card; down?: boolean }) => (
-  <View accessibilityLabel={down ? 'Face-down card' : `${RANK[card.rank]} of ${SUITS[card.suit]}`}
-    style={{ width: 58, height: 82, borderRadius: 8, borderWidth: down ? 4 : 1, borderColor: down ? C.white : '#b9bfca', backgroundColor: down ? C.main : C.white, padding: 5, justifyContent: 'space-between' }}>
-    {!down && <><Text style={{ fontFamily: F.big, fontSize: 22, lineHeight: 24, color: card.suit % 3 ? RED : BLACK }}>{RANK[card.rank]}</Text>
+/** A card, or null for one lying face down. */
+const Playing = ({ card }: { card: Card | null }) => (
+  <View accessibilityLabel={card ? `${RANK[card.rank]} of ${SUITS[card.suit]}` : 'Face-down card'}
+    style={{ width: 58, height: 82, borderRadius: 8, borderWidth: card ? 1 : 4, borderColor: card ? '#b9bfca' : C.white, backgroundColor: card ? C.white : C.main, padding: 5, justifyContent: 'space-between' }}>
+    {card && <><Text style={{ fontFamily: F.big, fontSize: 22, lineHeight: 24, color: card.suit % 3 ? RED : BLACK }}>{RANK[card.rank]}</Text>
       {/* The extra character keeps iPhones from turning the suit into an emoji. */}
       <Text style={{ fontSize: 28, lineHeight: 32, textAlign: 'right', color: card.suit % 3 ? RED : BLACK }}>{SUIT[card.suit]}{'\uFE0E'}</Text></>}
   </View>
@@ -76,20 +107,31 @@ const Playing = ({ card, down }: { card: Card; down?: boolean }) => (
 const RESULT = { blackjack: 'Blackjack!', win: 'You win', push: 'Push', lose: 'Dealer wins', bust: 'Bust' };
 
 function Blackjack() {
-  const { chips, add } = useChips();
-  const [bet, setBet] = useState(25);
-  const [hand, setHand] = useState<Hand | null>(null);
+  const { seat, show, play, busy, error, retry } = useSeat();
+  const [bet, setBet] = useState(5);
+  const [hand, setHand] = useState<Seen | null>(null);
   /** How many of the dealer's cards are face up. They turn over one at a time once you're done. */
   const [shown, setShown] = useState(1);
+  const next = useRef<Seat | null>(null), settle = useRef(show);
+  settle.current = show;
+  // A hand left open, on this phone or another, picks up where it was.
+  useEffect(() => { if (seat?.hand && !seat.hand.result) { setHand(seat.hand); setShown(1); } }, [seat]);
   const done = !!hand?.result && shown >= hand.dealer.length, playing = !!hand && !hand.result;
-  const pay = useRef(add);
-  pay.current = add;
   useEffect(() => {
     if (!hand?.result || shown >= hand.dealer.length) return;
-    const t = setTimeout(() => { setShown(shown + 1); if (shown + 1 >= hand.dealer.length) pay.current(net(hand)); }, 650);
+    const t = setTimeout(() => { setShown(shown + 1); if (shown + 1 >= hand.dealer.length && next.current) settle.current({ ...next.current, hand: null }); }, 650);
     return () => clearTimeout(t);
   }, [hand, shown]);
-  const stake = Math.min(bet, chips), up = hand ? hand.dealer.slice(0, shown) : [];
+  if (!seat) return <Wait error={error} retry={retry} />;
+  const go = async (fn: (t: Table) => Promise<Seat>) => {
+    const got = await play(fn);
+    if (!got) return;
+    next.current = got; setShown(1); setHand(got.hand);
+    if (!got.hand?.result) show(got);
+  };
+  const stake = Math.max(1, Math.min(bet, seat.room)), up = hand ? hand.dealer.slice(0, shown) : [];
+  // One card is always face down until the end.
+  const dealer: (Card | null)[] = hand ? (hand.dealer.length < 2 ? [hand.dealer[0], null] : hand.dealer.slice(0, Math.max(2, shown)).map((c, i) => (i < shown ? c : null))) : [];
   const cards = (title: string, list: ReactNode, n: number | null) => (
     <View style={{ gap: 8 }}>
       <Text style={{ color: '#d6eadf', fontSize: 15, fontWeight: '600' }}>{title}{n === null ? '' : `: ${n}`}</Text>
@@ -98,32 +140,33 @@ function Blackjack() {
   );
   return (
     <View style={{ padding: 20, gap: 16 }}>
-      <Bank chips={chips} busy={!!hand && !done} onRefill={() => { add(START_CHIPS - chips); setBet(25); }} />
+      <Bank seat={seat} />
       <View style={{ backgroundColor: FELT, borderRadius: 16, padding: 16, gap: 16 }}>
-        {cards('Dealer', hand?.dealer.slice(0, Math.max(2, shown)).map((c, i) => <Playing key={i} card={c} down={i >= shown} />), hand ? total(up).n : null)}
+        {cards('Dealer', dealer.map((c, i) => <Playing key={i} card={c} />), hand ? total(up).n : null)}
         {cards('You', hand?.you.map((c, i) => <Playing key={i} card={c} />), hand ? total(hand.you).n : null)}
       </View>
-      {done && <Outcome title={RESULT[hand!.result!]} chips={net(hand!)} />}
+      {done && <Outcome title={RESULT[hand!.result!]} won={hand!.won!} />}
+      <Problem text={error} />
       {playing && (
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}><Button label="Hit" onPress={() => setHand(hit(hand!))} /></View>
-          <View style={{ flex: 1 }}><Button kind="yellow" label="Stand" onPress={() => setHand(stand(hand!))} /></View>
-          {hand!.you.length === 2 && <View style={{ flex: 1 }}><Button kind="quiet" disabled={chips < hand!.bet * 2} label="Double" onPress={() => setHand(double(hand!))} /></View>}
+          <View style={{ flex: 1 }}><Button disabled={busy} label="Hit" onPress={() => go((t) => t.move('hit'))} /></View>
+          <View style={{ flex: 1 }}><Button kind="yellow" disabled={busy} label="Stand" onPress={() => go((t) => t.move('stand'))} /></View>
+          {hand!.you.length === 2 && <View style={{ flex: 1 }}><Button kind="quiet" disabled={busy || !hand!.canDouble} label="Double" onPress={() => go((t) => t.move('double'))} /></View>}
         </View>
       )}
-      {(!hand || done) && chips >= MIN_BET && (
+      {(!hand || done) && seat.room >= 1 && (
         <>
           <P bold>Your bet: {say(stake)}</P>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            {[10, 25, 100].map((n) => <Add key={n} label={`+${n}`} disabled={stake + n > chips} onPress={() => setBet(stake + n)} />)}
+            {[1, 5, 25].map((n) => <Add key={n} label={`+${n}`} disabled={stake + n > seat.room} onPress={() => setBet(stake + n)} />)}
           </View>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Add label="All in" onPress={() => setBet(chips)} /><Add label="Reset" onPress={() => setBet(MIN_BET)} />
+            <Add label="All in" onPress={() => setBet(seat.room)} /><Add label="Reset" onPress={() => setBet(1)} />
           </View>
-          <Button label={hand ? 'Deal again' : 'Deal'} onPress={() => { setBet(stake); setShown(1); setHand(deal(stake, Math.random)); }} />
+          <Button label={hand ? 'Deal again' : 'Deal'} disabled={busy} onPress={() => { setBet(stake); go((t) => t.deal(stake)); }} />
         </>
       )}
-      <P size={14} color={C.soft}>Dealer stands on 17. Blackjack pays 3 to 2. Every hand uses a fresh deck.</P>
+      <P size={14} color={C.soft}>Dealer stands on 17. Blackjack pays 3 to 2. Every hand uses a fresh deck. Leaving in the middle keeps your hand waiting.</P>
     </View>
   );
 }
@@ -151,21 +194,25 @@ function Wheel({ turn }: { turn: Animated.Value }) {
 }
 
 function Roulette({ toTop }: { toTop: () => void }) {
-  const { chips, add } = useChips();
-  const [chip, setChip] = useState<'10' | '25' | '100' | '500'>('10');
+  const { seat, show, play, busy, error, retry } = useSeat();
+  const [chip, setChip] = useState<'1' | '5' | '10' | '25'>('1');
   const [bets, setBets] = useState<Bets>({});
-  const [last, setLast] = useState<{ n: number; chips: number } | null>(null);
+  const [last, setLast] = useState<{ n: number; won: number } | null>(null);
   const [rolling, setRolling] = useState(false);
   const [past, setPast] = useState<number[]>([]);
   const turn = useRef(new Animated.Value(0)).current, angle = useRef(0), live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; turn.stopAnimation(); }; }, [turn]);
-  const on = staked(bets), left = chips - on;
+  if (!seat) return <Wait error={error} retry={retry} />;
+  const on = staked(bets), left = seat.room - on;
   const place = (spot: string) => { const n = Math.min(Number(chip), left); if (rolling || n < 1) return; setLast(null); setBets({ ...bets, [spot]: (bets[spot] ?? 0) + n }); };
   const go = async () => {
-    const n = spin(Math.random), won = settle(bets, n);
     setRolling(true); setLast(null);
     // The wheel is above the table, and can be off the screen.
     toTop();
+    const got = await play((t) => t.spin(bets));
+    if (!live.current) return;
+    if (!got) { setBets({}); return setRolling(false); }
+    const { n, won, ...after } = got;
     const still = await AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
     if (!live.current) return;
     // Five turns on, stopping with the winning pocket under the pointer.
@@ -173,13 +220,13 @@ function Roulette({ toTop }: { toTop: () => void }) {
     angle.current = (Math.floor(angle.current / 360) + 6) * 360 + stop;
     Animated.timing(turn, { toValue: angle.current, duration: still ? 0 : SPIN_MS, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(({ finished }) => {
       if (!finished || !live.current) return;
-      add(won); setLast({ n, chips: won }); setPast((p) => [n, ...p].slice(0, 8)); setRolling(false);
-      // The same bets stay down when there are chips to cover them.
-      if (on > chips + won) setBets({});
+      show(after); setLast({ n, won }); setPast((p) => [n, ...p].slice(0, 8)); setRolling(false);
+      // The same bets stay down when there are points to cover them.
+      if (on > after.room) setBets({});
     });
   };
   const spot = (key: string, label: string, bg: string, basis: `${number}%`, name: string) => (
-    <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${name}${bets[key] ? `, ${bets[key]} chips` : ''}`} disabled={rolling} onPress={() => place(key)}
+    <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${name}${bets[key] ? `, ${bets[key]} on it` : ''}`} disabled={rolling} onPress={() => place(key)}
       style={({ pressed }) => ({ flexBasis: basis, flexGrow: 1, height: 46, borderRadius: 7, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1, borderWidth: 2, borderColor: last && (SPOTS[key] ? SPOTS[key].wins(last.n) : Number(key) === last.n) ? '#ffd23f' : bg })}>
       <Text style={{ color: C.white, fontSize: 16, fontWeight: '700' }}>{label}</Text>
       {!!bets[key] && <View style={{ position: 'absolute', top: -5, right: -3, minWidth: 24, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: '#ffd23f', borderWidth: 1, borderColor: BLACK, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 12, fontWeight: '700', color: BLACK }}>{bets[key]}</Text></View>}
@@ -188,14 +235,15 @@ function Roulette({ toTop }: { toTop: () => void }) {
   const out = (key: string, basis: `${number}%`, bg = '#1c6b48') => spot(key, SPOTS[key].name, bg, basis, SPOTS[key].name);
   return (
     <View style={{ padding: 20, gap: 16 }}>
-      <Bank chips={left} table={on} busy={rolling || on > 0} onRefill={() => add(START_CHIPS - chips)} />
+      <Bank seat={seat} table={on} />
       <Wheel turn={turn} />
       <View style={{ minHeight: 66, justifyContent: 'center' }}>
-        {last ? <Outcome title={`${last.n} ${colorOf(last.n)}`} chips={last.chips} /> : <Text style={{ textAlign: 'center', fontSize: 16, color: C.soft }}>{rolling ? 'Round and round it goes' : on ? 'Tap Spin when you\'re ready' : 'Pick a chip, then tap the table to bet'}</Text>}
+        {last ? <Outcome title={`${last.n} ${colorOf(last.n)}`} won={last.won} /> : <Text style={{ textAlign: 'center', fontSize: 16, color: C.soft }}>{rolling ? 'Round and round it goes' : on ? 'Tap Spin when you\'re ready' : 'Pick an amount, then tap the table to bet'}</Text>}
       </View>
-      <Button disabled={rolling || !on} label="Spin" onPress={go} />
+      <Problem text={error} />
+      <Button disabled={rolling || busy || !on} label="Spin" onPress={go} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-        <View style={{ flexGrow: 1, flexBasis: 200 }}><Choice options={[['10', '10'], ['25', '25'], ['100', '100'], ['500', '500']]} value={chip} onChange={setChip} /></View>
+        <View style={{ flexGrow: 1, flexBasis: 200 }}><Choice options={[['1', '1'], ['5', '5'], ['10', '10'], ['25', '25']]} value={chip} onChange={setChip} /></View>
         <Button small kind="quiet" disabled={rolling || !on} label="Clear bets" onPress={() => setBets({})} />
       </View>
       <View style={{ backgroundColor: FELT, borderRadius: 16, padding: 10, gap: 6 }}>

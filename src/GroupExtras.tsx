@@ -12,11 +12,11 @@ export function Leaderboard({ crew, members }: { crew: Crew; members: Member[] }
   return (
     <View style={{ padding: 20, gap: 10, backgroundColor: C.fill }}>
       <H>This week's points</H>
-      <P size={15} color={C.soft}>Everyone's daily Discipline Scores added up, Monday to Sunday.</P>
-      {rows.map(({ member: m, points, place }) => (
-        <View key={m.id} accessibilityLabel={`${place}. ${m.name}, ${points} points`} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: place === 1 && points > 0 ? C.accent : C.white, borderRadius: 12, paddingHorizontal: 14, minHeight: 54 }}>
+      <P size={15} color={C.soft}>Everyone's daily Discipline Scores added up, Monday to Sunday, plus what they won or lost on the Degen tab.</P>
+      {rows.map(({ member: m, points, place, earned, gamble }) => (
+        <View key={m.id} accessibilityLabel={`${place}. ${m.name}, ${points} points${gamble ? `, ${earned} earned and ${Math.abs(gamble)} ${gamble > 0 ? 'won' : 'lost'} gambling` : ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: place === 1 && points > 0 ? C.accent : C.white, borderRadius: 12, paddingHorizontal: 14, minHeight: 54 }}>
           <Text style={{ fontFamily: F.big, fontSize: 26, minWidth: 20, color: place === 1 && points > 0 ? C.onAccent : C.ink }}>{place}</Text>
-          <View style={{ flex: 1 }}><P bold color={place === 1 && points > 0 ? C.onAccent : C.ink}>{m.name}</P></View>
+          <View style={{ flex: 1 }}><P bold color={place === 1 && points > 0 ? C.onAccent : C.ink}>{m.name}</P>{gamble !== 0 && <P size={14} color={place === 1 && points > 0 ? C.onAccent : C.soft}>{earned} earned, {gamble > 0 ? `+${gamble}` : `−${-gamble}`} gambling</P>}</View>
           <Text style={{ fontFamily: F.big, fontSize: 26, color: place === 1 && points > 0 ? C.onAccent : C.ink }}>{points}</Text>
         </View>
       ))}

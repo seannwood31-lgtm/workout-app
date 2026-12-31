@@ -78,3 +78,7 @@ test('every fight adds up: one knockout, by the winner, last, and the one with m
   const avg = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
   assert.ok(avg(hits.more) > avg(hits.less) * 1.3, `${avg(hits.more)} vs ${avg(hits.less)}`);
 });
+
+test('you can bet a fifth of what you earned, plus winnings, minus losses', () => {
+  assert.equal(D.room(203, 0), 40); assert.equal(D.room(203, -40), 0); assert.equal(D.room(203, 15), 55); assert.equal(D.room(100, -40), 0);
+});

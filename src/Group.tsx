@@ -258,7 +258,7 @@ function DemoGroup() {
   const setPosts = (fn: (p: Post[]) => Post[]) => update((o) => ({ ...o, posts: fn(o.posts ?? []) }));
   const [viewing, setViewing] = useState<Member | null>(null);
   const crew: Crew = { logs: { [ME]: s }, checkIns: s.checkIns };
-  const members = s.members.map((m) => (m.id === ME ? { ...m, name: `${m.name} (you)` } : m));
+  const members = s.members.map((m) => (m.id === ME ? { ...m, name: `${m.name} (you)`, gamble: s.wager?.week === weekOf(today)[0] ? s.wager.net : 0 } : m));
   const mineToday = (c: Commitment) => (x: { member: string; commitment: string; date: string }) => x.member === ME && x.commitment === c.id && x.date === today;
   return (
     <>

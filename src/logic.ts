@@ -44,6 +44,8 @@ export type Member = {
   waiting?: boolean;
   /** Who they picked to keep them accountable. */
   partner?: string;
+  /** Points won minus lost on the Degen tab this week. */
+  gamble?: number;
 };
 export type Commitment = {
   id: string;
@@ -74,8 +76,8 @@ export type State = {
   posts?: Post[];
   /** Days whose verse was closed after reading. Kept on this phone only. */
   versesClosed?: string[];
-  /** Pretend chips on the Degen tab. Kept on this phone only. */
-  chips?: number;
+  /** Points won minus lost on the Degen tab this week, in the preview. The real app keeps this online. */
+  wager?: { week: string; net: number };
   profile: Profile | null;
   /** Best sets typed in on the Body tab, by lift id. */
   bests: Record<string, Best>;
@@ -214,9 +216,10 @@ export const challengeStanding = (crew: Crew, member: string, c: Commitment, tod
 };
 /** This week's points: the Discipline Score of each day so far, added up. */
 export const weekPoints = (log: Log, today: string) => weekOf(today).filter((d) => d <= today).reduce((n, d) => n + (dayScore(log, d) ?? 0), 0);
-/** Highest first. People with the same points share a place. */
+/** Points earned this week plus what gambling added or took, highest first. People with the same points share a place. */
 export const leaderboard = (crew: Crew, members: Member[], today: string) => {
-  const rows = members.flatMap((m) => (crew.logs[m.id] ? [{ member: m, points: weekPoints(crew.logs[m.id]!, today) }] : [])).sort((a, b) => b.points - a.points);
+  const rows = members.flatMap((m) => (crew.logs[m.id] ? [{ member: m, earned: weekPoints(crew.logs[m.id]!, today), gamble: m.gamble ?? 0 }] : []))
+    .map((r) => ({ ...r, points: Math.max(0, r.earned + r.gamble) })).sort((a, b) => b.points - a.points);
   return rows.map((r) => ({ ...r, place: rows.findIndex((x) => x.points === r.points) + 1 }));
 };
 
