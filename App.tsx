@@ -6,6 +6,7 @@ import { Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body } from './src/Body';
 import { Calendar } from './src/Calendar';
+import { Degen } from './src/Degen';
 import { Group } from './src/Group';
 import { Lifts } from './src/Lifts';
 import { Setup } from './src/Setup';
@@ -17,7 +18,7 @@ import { Count } from './src/Chat';
 import { DEMO } from './src/config';
 import { Welcome } from './src/Welcome';
 
-const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group'], ['lifts', 'Lifts']] as const;
+const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group'], ['lifts', 'Lifts'], ['degen', 'Degen']] as const;
 
 function Main() {
   const { s, today, me, unread } = useStore();
@@ -40,6 +41,7 @@ function Main() {
           {tab === 'body' && <Body />}
           {tab === 'calendar' && <Calendar start={look} openDay={(d) => { setDate(d); setTab('today'); }} />}
           {tab === 'group' && <Group />}
+          {tab === 'degen' && <Degen />}
           {tab === 'lifts' && <Lifts openToday={() => { setPicked(null); setTab('today'); }} openCalendar={(d) => { setLook(d); setTab('calendar'); }} />}
         </View>
         <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: C.line, paddingBottom: pad.bottom, backgroundColor: C.bg }}>
@@ -49,7 +51,7 @@ function Main() {
               style={{ flex: 1, alignItems: 'center', paddingVertical: 9, gap: 2 }}>
               <Icon name={id} color={tab === id ? C.link : C.soft} />
               {id === 'group' && unread > 0 && <View accessibilityLabel={`${unread} new in the chat`} style={{ position: 'absolute', top: 3, left: '56%' }}><Count n={unread} /></View>}
-              <Text style={{ fontSize: 13, fontWeight: '600', color: tab === id ? C.link : C.soft }}>{label}</Text>
+              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: tab === id ? C.link : C.soft }}>{label}</Text>
             </Pressable>
           ))}
         </View>

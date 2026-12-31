@@ -53,6 +53,10 @@ Reminders are calendar files in `public/`, because a website can't alert a phone
 
 `src/SharePhoto.tsx`. Photos are re-encoded, so no location data goes with them, and stored as rows in `message_photos` rather than files with links. Only `send_photo()` can add one, and it refuses anyone under 18 or with no birth date saved. Deleting the message, leaving the group or deleting the account removes the photo.
 
+## Degen tab
+
+`src/degen.ts` has the rules for blackjack, roulette and the fight, and `src/Degen.tsx` and `src/Fight.tsx` draw them. Chips are pretend, free and kept on the phone; blackjack and roulette need a birth date showing 18 or older. The fight uses only what a group can already see: logged lifts, shared body levels and points over 1 week, 2 weeks or 1 month. Whoever has the edge is favored (up to 92%), and whoever has more points lands the better punches.
+
 ## How levels work
 
 A body part's level is the average of every lift logged for it, with big compound lifts counting more. Each lift uses the best set from its three best workouts of the last 90 days it was trained. A set typed in on Body fills in until there are three.

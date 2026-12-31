@@ -74,6 +74,8 @@ export type State = {
   posts?: Post[];
   /** Days whose verse was closed after reading. Kept on this phone only. */
   versesClosed?: string[];
+  /** Pretend chips on the Degen tab. Kept on this phone only. */
+  chips?: number;
   profile: Profile | null;
   /** Best sets typed in on the Body tab, by lift id. */
   bests: Record<string, Best>;

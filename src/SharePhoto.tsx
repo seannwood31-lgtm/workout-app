@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
-import { BirthFields, birthText } from './BirthFields';
+import { AskBirth, useAdult } from './Adult';
 import { pullPhoto, rpc } from './cloud';
 import { dateOf } from './logic';
-import { ageOn, birthOf, MIN_AGE } from './onboarding';
 import { addPhoto, ownerOf, photoData, photos, type Photo } from './photos';
 import { useStore } from './store';
 import { Button, C, Field, P, Sheet } from './ui';
@@ -40,9 +39,8 @@ export const PhotoGrid = ({ list, onPick }: { list: Photo[]; onPick: (p: Photo) 
 
 /** Sends one progress photo to the group chat: how old you are if we don't know, then which photo, then a last look. */
 export function SharePhoto({ first, onSent, onClose }: { first?: Photo; onSent: () => void; onClose: () => void }) {
-  const { s, me, group, today, update, sync, loadChat } = useStore();
-  const owner = ownerOf(me), birth = s.about?.birth;
-  const [born, setBorn] = useState(birthText());
+  const { me, group, today, sync, loadChat } = useStore();
+  const owner = ownerOf(me), adult = useAdult();
   const [list, setList] = useState<Photo[]>([]);
   const [photo, setPhoto] = useState<Photo | null>(first ?? null);
   const [caption, setCaption] = useState('');
@@ -50,22 +48,8 @@ export function SharePhoto({ first, onSent, onClose }: { first?: Photo; onSent: 
   useEffect(() => { let live = true; photos(owner).then((x) => live && setList(x)); return () => { live = false; }; }, [owner]);
   const title = 'Send a progress pic';
 
-  if (!birth) return (
-    <Sheet title={title} onClose={onClose}>
-      <P>First, when were you born? You need to be 18 or older to send progress pics. Only you can see your birth date.</P>
-      <BirthFields value={born} onChange={setBorn} />
-      <Problem text={error} />
-      <Button label="Continue" onPress={() => {
-        const key = birthOf(born.m, born.d, born.y, today);
-        if (!key) return setError('Check the date, for example 4 / 27 / 2003.');
-        if (ageOn(key, today) < MIN_AGE) return setError(`S&J Fitness is for people ${MIN_AGE} and up. Check the date.`);
-        setError('');
-        // done keeps someone who never saw the setup questions out of them.
-        update((o) => ({ ...o, about: { ...o.about, birth: key, done: o.about?.done ?? today } }));
-      }} />
-    </Sheet>
-  );
-  if (ageOn(birth, today) < 18) return (
+  if (adult === undefined) return <Sheet title={title} onClose={onClose}><AskBirth why="First, when were you born? You need to be 18 or older to send progress pics." /></Sheet>;
+  if (!adult) return (
     <Sheet title={title} onClose={onClose}><P>You need to be 18 or older to send progress pics. Your photos still work as before, just for you.</P></Sheet>
   );
   if (!photo) return (
