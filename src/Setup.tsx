@@ -23,9 +23,9 @@ const ASK: Partial<Record<Step, Ask>> = {
   place: { title: 'Where do you work out?', why: 'You only get exercises you have the equipment for.', key: 'place', options: [['gym', 'Commercial gym'], ['home', 'Home gym'], ['none', 'At home without equipment']] },
   improve: { title: 'What do you want to improve?', why: 'Pick any. Strength means heavier sets, endurance means more reps, and appearance adds sets for single muscles.', key: 'improve', many: true, options: [
     ['strength', 'Strength'], ['looks', 'Physical appearance'], ['endurance', 'Endurance'], ['steady', 'Consistency'], ['mind', 'Mental well-being']] },
-  faith: { title: 'Would you like to incorporate faith into your daily routine?', why: 'Yes adds a daily Bible verse and prayer to your day. You can change this any time.', key: 'faith', options: [['yes', 'Yes'], ['later', 'Maybe later'], ['no', 'No']] },
-  scripture: { title: 'How often do you read Scripture?', why: 'Regular readers get a link to the whole chapter with each verse.', key: 'scripture', options: [['daily', 'Daily'], ['weekly', 'Weekly'], ['sometimes', 'Occasionally'], ['never', 'Never']] },
-  strengthen: { title: 'What do you want to strengthen?', why: 'Pick any. We use it to choose your verses, journal question and habits.', key: 'strengthen', many: true, options: [['faith', 'Faith'], ['prayer', 'Prayer'], ['discipline', 'Discipline'], ['gratitude', 'Gratitude']] },
+  faith: { title: 'Would you like to incorporate faith into your daily routine?', why: 'Yes adds the daily Gospel from the Catholic Church and a prayer to your day. You can change this any time.', key: 'faith', options: [['yes', 'Yes'], ['later', 'Maybe later'], ['no', 'No']] },
+  scripture: { title: 'How often do you read Scripture?', why: 'Regular readers get a link to the whole chapter with each reading.', key: 'scripture', options: [['daily', 'Daily'], ['weekly', 'Weekly'], ['sometimes', 'Occasionally'], ['never', 'Never']] },
+  strengthen: { title: 'What do you want to strengthen?', why: 'Pick any. We use it to choose your journal question and habits.', key: 'strengthen', many: true, options: [['faith', 'Faith'], ['prayer', 'Prayer'], ['discipline', 'Discipline'], ['gratitude', 'Gratitude']] },
   habits: { title: 'What daily habits would you like to build?', why: 'These become your daily checklist. We picked some from your answers.', key: 'habits', many: true, options: [
     ['prayer', 'Prayer'], ['scripture', 'Bible reading'], ['water', 'Hydration'], ['exercise', 'Exercise'], ['journal', 'Journaling']] },
   blocker: { title: 'What holds you back the most?', why: 'Time gives you shorter workouts. Every answer changes the daily line on Today.', key: 'blocker', options: [['motivation', 'Motivation'], ['time', 'Time'], ['consistency', 'Consistency'], ['accountability', 'Accountability']] },
@@ -238,7 +238,7 @@ function Finish({ onBack, onDone }: { onBack: () => void; onDone: (plan: boolean
     ...(split ? [['Personalized workout plan', `${split.days.length === 3 && a.days === 6 ? 6 : split.days.length} days a week for the next 4 weeks`] as [string, string]] : []),
     ['Daily habit tracker', `${habits} ${habits === 1 ? 'thing' : 'things'} to check off each day`],
     ...(food && (food.calories || food.protein) ? [['Food targets', `About ${food.calories ? `${food.calories.toLocaleString('en-US')} calories and ` : ''}${food.protein} g of protein a day. An estimate you can change.`] as [string, string]] : []),
-    ...(faith ? [['Spiritual growth journey', next.goals.some((g) => !g.until && g.kind === 'scripture') ? 'A Bible verse and prayer each day' : 'Time to pray each day'] as [string, string]] : []),
+    ...(faith ? [['Spiritual growth journey', next.goals.some((g) => !g.until && g.kind === 'scripture') ? 'The daily Gospel and a prayer each day' : 'Time to pray each day'] as [string, string]] : []),
     ['Accountability system', group ? `You're in ${group.name}` : 'Start or join a group any time in the Group tab'],
   ];
   return (

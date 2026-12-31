@@ -1,16 +1,17 @@
 // Packs the web build into one HTML file, preview/index.html, for sharing a link to try.
 import { execSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 execSync('npx expo export -p web --clear', { stdio: 'inherit', env: { ...process.env, EXPO_PUBLIC_DEMO: '1' } });
 let html = readFileSync('dist/index.html', 'utf8');
 const src = html.match(/<script src="\/([^"]+)" defer><\/script>/);
 const js = readFileSync(`dist/${src[1]}`, 'utf8')
   .replace(/"\/assets\/[^"]+?\.ttf"/g, (m) => `"data:font/ttf;base64,${readFileSync(`dist${JSON.parse(m)}`).toString('base64')}"`)
   .replace(/<\/script/g, '<\\/script');
-html = html.replace(src[0], () => `<script>${js}</script>`)
+const months = Object.fromEntries(readdirSync('public/readings').map((f) => [f.slice(0, 7), JSON.parse(readFileSync(`public/readings/${f}`, 'utf8'))]));
+html = html.replace(src[0], () => `<script type="application/json" id="readings">${JSON.stringify(months).replace(/</g, '\\u003c')}</script><script>${js}</script>`)
   .replace(/<link rel="(icon|apple-touch-icon|manifest)"[^>]*>/g, '')
   .replace(', viewport-fit=cover', '')
-  .replace(/<title>.*?<\/title>/, '<title>S&amp;J Fitness</title>\n    <meta name="claude:search" content="S&amp;J Fitness, a phone app for training and daily discipline. Tabs for today (Bible verse, prayer, habits, workout, food), body (strength levels, weight, records, exercise library), a calendar with reports, a group with points, challenges and prayer requests, and a lift and month planner.">');
+  .replace(/<title>.*?<\/title>/, '<title>S&amp;J Fitness</title>\n    <meta name="claude:search" content="S&amp;J Fitness, a phone app for training and daily discipline. Tabs for today (daily Gospel, prayer, habits, workout, food), body (strength levels, weight, records, exercise library), a calendar with reports, a group with points, challenges and prayer requests, and a lift and month planner.">');
 rmSync('preview', { recursive: true, force: true });
 mkdirSync('preview');
 writeFileSync('preview/index.html', html);

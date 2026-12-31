@@ -15,7 +15,7 @@ Scan the QR code with the Camera app on an iPhone that has [Expo Go](https://exp
 
 ## What's in it
 
-- **Today**: a verse and prayer, your daily habits and Discipline Score, the day's workout, calories and protein.
+- **Today**: the Catholic Church's Gospel of the day and a prayer, your daily habits and Discipline Score, the day's workout, calories and protein.
 - **Body**: tap a muscle for its best exercises and your level, from Beginner to Elite. Track weight, measurements, records and photos, and look up any exercise.
 - **Calendar**: what you did each day, monthly completion and Perfect Days, a weekly report and a year in review.
 - **Group**: invite friends with a link, see each other's workouts and goals, rank by points, run challenges, pick an accountability partner, and share prayer requests and wins. Each person can change only their own.
@@ -74,5 +74,7 @@ Targets come from [Strength Level](https://strengthlevel.com/strength-standards)
 - `npm test`: tests for the rules
 - `npm run typecheck`: type check
 - `npm run preview`: pack a one-file web version with sample data into `preview/`
+
+The day's Mass readings follow the US calendar. Which passages belong to each day comes from [catholic-readings-api](https://github.com/cpbjr/catholic-readings-api) (MIT, Copyright (c) 2025 cpbjr). The bishops' own wording is under copyright, so the text is the World English Bible, Catholic edition, with a link to the official page. `public/readings` covers December 2026 to December 2027; to add a year, run `scripts/readings.mjs` and move `LAST` in `src/readings.ts`. After the last month, the app goes back to its own list of verses.
 
 Bible verses are from the [World English Bible](https://ebible.org/web/), which is in the public domain. The body figure is from [react-native-body-highlighter](https://www.npmjs.com/package/react-native-body-highlighter) (MIT).

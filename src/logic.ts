@@ -29,7 +29,7 @@ export type Goal = {
   step: number;
   /** The built-in goal that is met by finishing the day's workout. */
   workout?: boolean;
-  /** Habits the app helps with: the verse, the prayer, the journal, and food logging, which ticks itself. */
+  /** Habits the app helps with: the reading, the prayer, the journal, and food logging, which ticks itself. */
   kind?: Habit;
   /** First and last day it counts, so changing goals never rewrites past days. */
   from: string;
@@ -74,7 +74,7 @@ export type State = {
   checkIns: CheckIn[];
   /** The wall in the shared preview. Real groups keep theirs online. */
   posts?: Post[];
-  /** Days whose verse was closed after reading. Kept on this phone only. */
+  /** Days whose reading was closed after reading. Kept on this phone only. */
   versesClosed?: string[];
   /** Points won minus lost on the Degen tab this week, in the preview. The real app keeps this online. */
   wager?: { week: string; net: number };

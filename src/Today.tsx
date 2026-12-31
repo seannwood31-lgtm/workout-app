@@ -308,7 +308,7 @@ function Goals({ onClose }: { onClose: () => void }) {
         <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
             <P bold>{g.name}</P>
-            <P size={15} color={C.soft}>{g.workout ? 'Skipped on rest days' : g.kind === 'scripture' ? 'Removing it hides the daily verse' : g.kind === 'food' ? 'Ticks when you log food' : g.target === 1 && !g.unit ? 'Once a day' : `${g.target.toLocaleString('en-US')} ${g.unit} a day`}</P>
+            <P size={15} color={C.soft}>{g.workout ? 'Skipped on rest days' : g.kind === 'scripture' ? 'Removing it hides the daily Gospel' : g.kind === 'food' ? 'Ticks when you log food' : g.target === 1 && !g.unit ? 'Once a day' : `${g.target.toLocaleString('en-US')} ${g.unit} a day`}</P>
           </View>
           <Button small kind="danger" label="Remove" onPress={() => update((o) => ({ ...o, goals: endGoal(o.goals, g.id, today) }))} />
         </View>
