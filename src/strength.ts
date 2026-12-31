@@ -262,7 +262,7 @@ const BASE: Omit<Part, 'home'>[] = [
   { id: 'lowerback', name: 'Lower back', slugs: ['lower-back'], lifts: ['deadlift', 'backext', 'rackpull', 'goodmorning'], moves: [
     m('main', 'Deadlift', 3, 5, 'Bar over mid foot, back flat, push the floor away.'),
     m('second', 'Back extension', 3, 12, 'Stop when your body is in a straight line.'),
-    m('iso', 'Bird dog', 3, 10, 'Slow, with your hips level.'),
+    m('iso', 'Bird dog', 3, 10, 'Lift the opposite arm and leg, slowly, with your hips level.'),
     m('main', 'Rack pull', 3, 6, 'Bar from just below the knee.'),
     m('second', 'Good morning', 3, 10, 'Light bar, soft knees, push the hips back.'),
     m('iso', 'Superman hold', 3, 1, 'Hold 20 to 30 seconds.')] },
@@ -324,7 +324,7 @@ const HOME: Record<string, Move[]> = {
   back: [m('main', 'Backpack row', 3, 12, 'Hinge forward and pull it to your belly button.'), m('main', 'One-arm backpack row', 3, 10, 'One hand on a chair, pull to your hip.'),
     m('second', 'Superman pull', 3, 12, 'Face down, chest up, pull your elbows to your ribs.'), m('iso', 'Reverse snow angel', 3, 12, 'Face down, sweep your arms from overhead to your hips.')],
   lowerback: [m('main', 'Backpack good morning', 3, 12, 'Hug the backpack, soft knees, push the hips back.'), m('second', 'Superman hold', 3, 1, 'Hold 20 to 30 seconds.'),
-    m('iso', 'Bird dog', 3, 10, 'Slow, with your hips level.')],
+    m('iso', 'Bird dog', 3, 10, 'Lift the opposite arm and leg, slowly, with your hips level.')],
   glutes: [m('main', 'Single-leg glute bridge', 3, 12, 'Push through your heel, hips level.'), m('main', 'Backpack hip thrust', 3, 15, 'Shoulders on a couch, backpack on your hips.'),
     m('second', 'Reverse lunge', 3, 12, 'Step back and push through the front heel.'), m('iso', 'Donkey kick', 3, 15, 'On all fours, push one heel toward the ceiling.')],
   quads: [m('main', 'Backpack squat', 3, 15, 'Wear the backpack on your front, chest up.'), m('main', 'Split squat', 3, 12, 'Back foot on a chair if you want it harder.'),

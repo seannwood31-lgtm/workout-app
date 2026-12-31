@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import Figure, { type Slug } from 'react-native-body-highlighter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LiftPicture } from './LiftMenu';
 import { Library } from './Library';
 import { uid } from './logic';
 import { logWeight } from './progress';
@@ -128,6 +129,7 @@ function PartSheet({ part, onClose, onProfile }: { part: Part; onClose: () => vo
         const w = suggestWeight(s, mv), on = planned.includes(mv.name);
         return (
           <View key={mv.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <LiftPicture name={mv.name} size={76} />
             <View style={{ flex: 1 }}>
               <P bold>{mv.name}</P>
               <P size={15}>{mv.reps === 1 ? `${mv.sets} rounds` : `${mv.sets} × ${mv.reps}`}{w ? ` at about ${w} lb` : ''}</P>

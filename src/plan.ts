@@ -1,5 +1,6 @@
 // Builds workouts and splits for the Lifts tab. Pure rules, no React.
 import { uid, type Day, type Exercise, type State } from './logic.ts';
+import { findMove } from './liftList.ts';
 import { needsGym, PARTS, partRating, suggestWeight, type Move, type Part, type Role } from './strength.ts';
 
 /** One exercise in a plan. part is missing on exercises the person typed in. */
@@ -19,7 +20,7 @@ export const styleOf = (s: State): Style => ({ place: s.about?.place, short: s.a
 /** The exercises someone can do where they train. */
 const movesFor = (p: Part, how: Style) => (how.place === 'none' ? p.home : how.place === 'home' && p.moves.some((x) => x.role === 'main' && !needsGym(x.name)) ? p.moves.filter((x) => !needsGym(x.name)) : how.place === 'home' ? [...p.moves.filter((x) => !needsGym(x.name)), ...p.home] : p.moves);
 export const tipFor = (m: Planned) =>
-  (partById(m.part ?? '') ? [partById(m.part!)!] : PARTS).flatMap((p) => [...p.moves, ...p.home]).find((x) => x.name === m.name)?.tip ?? '';
+  (partById(m.part ?? '') ? [partById(m.part!)!] : PARTS).flatMap((p) => [...p.moves, ...p.home]).find((x) => x.name === m.name)?.tip ?? findMove(m.name)?.move.tip ?? '';
 export const dose = (m: Pick<Planned, 'sets' | 'reps'>) => (m.reps === 1 ? `${m.sets} rounds` : `${m.sets} × ${m.reps}`);
 
 /** Big muscles, trained first and given more exercises when a day has several parts. */
@@ -79,9 +80,11 @@ const names = (list: Planned[]) => list.map((m) => m.name).join('|');
 /** True once the person has swapped, removed or added something. */
 const edited = (d: SplitDay, levels: Levels, how: Style) => names(d.moves) !== names(generate(d.parts, levels, d.version, how));
 
-/** Rebuilds the whole day. Exercises the person typed in stay. */
-export const rebuild = (d: SplitDay, levels: Levels, version = d.version, how: Style = {}): SplitDay =>
-  ({ ...d, version, moves: [...generate(d.parts, levels, version, how), ...d.moves.filter((m) => !m.part)] });
+/** Rebuilds the whole day. Exercises the person picked or typed in stay. */
+export const rebuild = (d: SplitDay, levels: Levels, version = d.version, how: Style = {}): SplitDay => {
+  const own = d.moves.filter((m) => !m.part);
+  return { ...d, version, moves: [...generate(d.parts, levels, version, how).filter((m) => !own.some((x) => x.name === m.name)), ...own] };
+};
 
 /** Adds or drops a part. A day the person has edited keeps its other exercises as they are. */
 export const togglePart = (d: SplitDay, id: string, levels: Levels, how: Style = {}): SplitDay => {

@@ -4,7 +4,7 @@
   publish = "dist"
   # Every publish uses up some of the free monthly allowance, so changes that don't touch the app are skipped.
   # Exit 0 skips the build. The first build has no earlier commit to compare with, so it always runs.
-  ignore = "test -n \"$CACHED_COMMIT_REF\" && test \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- src public App.tsx index.ts app.json app.config.js package.json package-lock.json netlify.toml"
+  ignore = "test -n \"$CACHED_COMMIT_REF\" && test \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- src public assets App.tsx index.ts app.json app.config.js package.json package-lock.json netlify.toml"
 
 [build.environment]
   NODE_VERSION = "24"

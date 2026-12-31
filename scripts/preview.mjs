@@ -4,8 +4,10 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 execSync('npx expo export -p web --clear', { stdio: 'inherit', env: { ...process.env, EXPO_PUBLIC_DEMO: '1' } });
 let html = readFileSync('dist/index.html', 'utf8');
 const src = html.match(/<script src="\/([^"]+)" defer><\/script>/);
+const file = (path, type) => `"data:${type};base64,${readFileSync(`dist${path}`).toString('base64')}"`;
 const js = readFileSync(`dist/${src[1]}`, 'utf8')
-  .replace(/"\/assets\/[^"]+?\.ttf"/g, (m) => `"data:font/ttf;base64,${readFileSync(`dist${JSON.parse(m)}`).toString('base64')}"`)
+  .replace(/"\/assets\/[^"]+?\.ttf"/g, (m) => file(JSON.parse(m), 'font/ttf'))
+  .replace(/"\/assets\/[^"]+?\/lifts\/[^"]+?\.png"/g, (m) => file(JSON.parse(m), 'image/png'))
   .replace(/<\/script/g, '<\\/script');
 const months = Object.fromEntries(readdirSync('public/readings').map((f) => [f.slice(0, 7), JSON.parse(readFileSync(`public/readings/${f}`, 'utf8'))]));
 html = html.replace(src[0], () => `<script type="application/json" id="readings">${JSON.stringify(months).replace(/</g, '\\u003c')}</script><script>${js}</script>`)

@@ -8,7 +8,9 @@ import {
   summary, tickSet, uid, weekOf, workoutMinutes, type Exercise, type Kind,
 } from './logic';
 import { FoodLog } from './FoodLog';
+import { LiftCard, LiftMenu } from './LiftMenu';
 import { useStore } from './store';
+import { suggestWeight } from './strength';
 import { THEMES, type ThemeId } from './themes';
 import { greeting, lineFor } from './verses';
 import { Button, C, Choice, F, Field, H, num, P, Plate, Sheet, Tick } from './ui';
@@ -230,6 +232,7 @@ const Step = ({ label, sign, onPress }: { label: string; sign: string; onPress: 
 function ExerciseSheet({ exercise, onClose, onSave, onRemove }: {
   exercise: Exercise | null; onClose: () => void; onSave: (e: Exercise) => void; onRemove: (id: string) => void;
 }) {
+  const { s } = useStore();
   const first = exercise?.sets[0];
   const [name, setName] = useState(exercise?.name ?? '');
   const [kind, setKind] = useState<Kind>(exercise?.kind ?? 'strength');
@@ -251,6 +254,13 @@ function ExerciseSheet({ exercise, onClose, onSave, onRemove }: {
   return (
     <Sheet title={exercise ? 'Edit exercise' : 'Add exercise'} onClose={onClose}>
       <Choice options={[['strength', 'Strength'], ['cardio', 'Cardio']]} value={kind} onChange={setKind} />
+      {kind === 'strength' && !exercise && (
+        <LiftMenu onPick={(m) => {
+          const w = suggestWeight(s, m);
+          setName(m.name); setCount(String(m.sets)); setA(String(m.reps)); setB(w ? String(w) : ''); setError('');
+        }} />
+      )}
+      {kind === 'strength' && <LiftCard name={name} />}
       <Field label="Exercise" value={name} onChangeText={setName} placeholder={kind === 'cardio' ? 'Run' : 'Bench press'} />
       <View style={{ flexDirection: 'row', gap: 10 }}>
         {kind === 'strength' && <Field label="Sets" value={count} onChangeText={setCount} keyboardType="number-pad" />}

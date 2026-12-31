@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LiftCard, LiftMenu, LiftPicture } from './LiftMenu';
 import { addDays, dateOf, emptyDay, monthGrid, uid } from './logic';
+import { findMove, pictureOf } from './liftList';
 import { planMonth, removable, removePlan, usualDays } from './month';
 import {
   addToDay, dose, fromTemplate, generate, levelsOf, newDay, partById, rebuild, styleOf, swap, TEMPLATES, tipFor, togglePart,
@@ -18,7 +20,9 @@ type Open =
   | { at: 'split'; split: string }
   | { at: 'day'; split: string; day: string }
   /** Choosing which split a generated workout goes into. */
-  | { at: 'choose'; day: SplitDay };
+  | { at: 'choose'; day: SplitDay }
+  /** Choosing which day of a split one lift goes into. The day holds just that lift. */
+  | { at: 'lift'; day: SplitDay };
 
 const partNames = (ids: string[]) => ids.map((id) => partById(id)?.name).filter(Boolean).join(', ');
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -27,6 +31,8 @@ export function Lifts({ openToday, openCalendar }: { openToday: () => void; open
   const { s, update, group, share } = useStore();
   const pad = useSafeAreaInsets();
   const [open, setOpen] = useState<Open | null>(null);
+  const [lift, setLift] = useState('Bench press');
+  const page = useRef<ComponentRef<typeof ScrollView>>(null);
   const levels = levelsOf(s), how = styleOf(s);
   const close = () => setOpen(null);
   const setSplits = (fn: (list: Split[]) => Split[]) => update((o) => ({ ...o, splits: fn(o.splits) }));
@@ -35,13 +41,20 @@ export function Lifts({ openToday, openCalendar }: { openToday: () => void; open
   const day = open?.at === 'day' ? split?.days.find((d) => d.id === open.day) : undefined;
 
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView ref={page} contentContainerStyle={{ paddingBottom: 32 }}>
       <View style={{ paddingTop: pad.top + 16, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1 }}><H size={38}>Lifts</H></View>
         <Pressable accessibilityRole="button" accessibilityLabel="New split" onPress={() => setOpen({ at: 'new' })}
           style={({ pressed }) => ({ width: 52, height: 52, borderRadius: 26, backgroundColor: C.main, opacity: pressed ? 0.75 : 1, alignItems: 'center', justifyContent: 'center' })}>
           <Text style={{ fontSize: 32, lineHeight: 36, color: C.onMain }}>+</Text>
         </Pressable>
+      </View>
+
+      <View style={{ padding: 20, gap: 14 }}>
+        <H>Popular lifts</H>
+        <LiftMenu value={lift} onPick={(m) => { setLift(m.name); page.current?.scrollTo({ y: 0, animated: false }); }} />
+        <LiftCard name={lift} />
+        <AddLift key={lift} name={lift} onSplit={(d) => setOpen({ at: 'lift', day: d })} />
       </View>
 
       <View style={{ padding: 20, gap: 14 }}>
@@ -79,6 +92,26 @@ export function Lifts({ openToday, openCalendar }: { openToday: () => void; open
         <PartWorkout key={open.part} part={open.part} level={levels[open.part]} onClose={close} openToday={openToday}
           onSplit={(d) => setOpen({ at: 'choose', day: d })} />
       )}
+      {open?.at === 'lift' && (
+        <Sheet title={`Add ${open.day.moves[0].name} to a split`} onClose={close}>
+          {s.splits.map((x) => (
+            <View key={x.id} style={{ gap: 8 }}>
+              <P size={14} color={C.soft} bold>{x.name || 'My split'}</P>
+              {x.days.map((d) => {
+                const has = d.moves.some((m) => m.name === open.day.moves[0].name);
+                return <Button key={d.id} kind="quiet" disabled={has} label={has ? `Already in ${d.name || 'Day'}` : d.name || 'Day'} onPress={() => {
+                  setSplit(x.id, (o) => ({ ...o, days: o.days.map((y) => (y.id === d.id ? { ...y, moves: [...y.moves, ...open.day.moves] } : y)) })); setOpen({ at: 'day', split: x.id, day: d.id });
+                }} />;
+              })}
+              <Button kind="quiet" label="New day" onPress={() => { setSplit(x.id, (o) => ({ ...o, days: [...o.days, open.day] })); setOpen({ at: 'day', split: x.id, day: open.day.id }); }} />
+            </View>
+          ))}
+          <Button label="Start a new split with it" onPress={() => {
+            const x = { id: uid(), name: 'My split', days: [open.day] };
+            setSplits((list) => [...list, x]); setOpen({ at: 'day', split: x.id, day: open.day.id });
+          }} />
+        </Sheet>
+      )}
       {open?.at === 'choose' && (
         <Sheet title={`Add ${open.day.name} to a split`} onClose={close}>
           {s.splits.map((x) => (
@@ -112,6 +145,18 @@ export function Lifts({ openToday, openCalendar }: { openToday: () => void; open
           onRemove={() => { setSplit(split.id, (o) => ({ ...o, days: o.days.filter((d) => d.id !== day.id) })); setOpen({ at: 'split', split: split.id }); }} />
       )}
     </ScrollView>
+  );
+}
+
+/** Puts one lift on today, or into a split. */
+function AddLift({ name, onSplit }: { name: string; onSplit: (d: SplitDay) => void }) {
+  const { s, today, updateDay } = useStore();
+  const hit = findMove(name)!, has = !!s.days[today]?.exercises.some((e) => e.name === hit.move.name), { sets, reps } = hit.move;
+  return (
+    <View style={{ flexDirection: 'row', gap: 10 }}>
+      <View style={{ flex: 1 }}><Button kind={has ? 'yellow' : 'main'} disabled={has} label={has ? 'In today' : 'Add to today'} onPress={() => updateDay(today, (d) => addToDay(s, d, `${hit.part.name} day`, [hit.move]))} /></View>
+      <View style={{ flex: 1 }}><Button kind="quiet" label="Add to a split" onPress={() => onSplit({ id: uid(), name: `${hit.part.name} day`, parts: [], version: 0, moves: [{ name: hit.move.name, sets, reps }] })} /></View>
+    </View>
   );
 }
 
@@ -274,10 +319,13 @@ function MoveText({ move }: { move: Planned }) {
   const { s } = useStore();
   const w = suggestWeight(s, move), tip = tipFor(move);
   return (
-    <View style={{ flex: 1 }}>
-      <P bold>{move.name}</P>
-      <P size={15}>{dose(move)}{w ? ` at about ${w} lb` : ''}</P>
-      {!!tip && <P size={15} color={C.soft}>{tip}</P>}
+    <View style={{ flex: 1, flexDirection: 'row', gap: 12 }}>
+      {pictureOf(move.name) && <LiftPicture name={move.name} size={84} />}
+      <View style={{ flex: 1 }}>
+        <P bold>{move.name}</P>
+        <P size={15}>{dose(move)}{w ? ` at about ${w} lb` : ''}</P>
+        {!!tip && <P size={15} color={C.soft}>{tip}</P>}
+      </View>
     </View>
   );
 }
@@ -368,6 +416,7 @@ function DaySheet({ day, onClose, onBack, onChange, onRemove, openToday }: {
           </View>
         </View>
       ))}
+      <LiftMenu label="Add a lift" taken={day.moves.map((m) => m.name.toLowerCase())} onPick={({ name, sets, reps }) => setMoves((list) => [...list, { name, sets, reps }])} />
       {adding
         ? <OwnMove taken={day.moves.map((m) => m.name.toLowerCase())} onAdd={(m) => { setMoves((list) => [...list, m]); setAdding(false); }} />
         : (
