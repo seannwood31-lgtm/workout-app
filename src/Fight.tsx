@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Line, Path, Rect, Text as Words } from 'react-native-svg';
 import { db, explain, run } from './cloud';
-import { bots, chance, fight, fighter, RANGES, type Blow, type Fight as Bout, type Fighter } from './degen';
+import { american, bots, chance, fight, fighter, flip, line, RANGES, seeded, type Blow, type Fight as Bout, type FightBet, type Fighter } from './degen';
+import { Bets, BetOn } from './FightBets';
 import { ME, type Member } from './logic';
 import { useStore } from './store';
 import { levelName, PARTS, sharedLevels } from './strength';
@@ -16,7 +17,7 @@ export function FightGame({ toTop }: { toTop: () => void }) {
   const { s, me, group, today, share } = useStore();
   const [days, setDays] = useState<(typeof RANGES)[number][0]>('7');
   const [rival, setRival] = useState('');
-  const [bout, setBout] = useState<{ n: number; bout: Bout } | null>(null);
+  const [bout, setBout] = useState<{ n: number; bout: Bout; /** Set when points are on it. */ on?: FightBet } | null>(null);
   const [over, setOver] = useState(false);
   const mates: Member[] = (group?.members ?? []).filter((m) => m.id !== me?.id);
   const span = Number(days);
@@ -31,17 +32,25 @@ export function FightGame({ toTop }: { toTop: () => void }) {
     ring.current = [mine, them!]; setOver(false); toTop();
     setBout((b) => ({ n: (b?.n ?? 0) + 1, bout: fight(mine, them!, Math.random) }));
   };
+  /** Shows a fight the server has decided. The sender always stands on the left, so both people see the same one. */
+  const watch = (f: FightBet) => {
+    const of = (id: string) => { const m = group!.members.find((x) => x.id === id)!; return id === me!.id ? fighter(id, m.name, s, share.levels ? sharedLevels(s) : null, today, f.days) : fighter(id, m.name, group!.logs[id], m.levels, today, f.days); };
+    const a = of(f.sender), b = of(f.rival);
+    ring.current = [a, b]; setOver(false); toTop();
+    setBout((x) => ({ n: (x?.n ?? 0) + 1, bout: fight(a, b, seeded(f.seed ?? 1), { chance: f.chance / 1000, winner: f.sender_won ? 0 : 1 }), on: f }));
+  };
 
   if (bout && ring.current) return (
     <View style={{ padding: 20, gap: 16 }}>
       <Ring key={bout.n} pair={ring.current} bout={bout.bout} onOver={() => setOver(true)} over={over} />
-      {over && <Verdict key={`v${bout.n}`} pair={ring.current} bout={bout.bout} canSend={!!group && mates.some((m) => m.id === rival)} />}
-      {over && them && <Button label="Rematch" onPress={start} />}
-      {over && <Button kind="quiet" label="Fight someone else" onPress={() => { setBout(null); setRival(''); }} />}
+      {over && <Verdict key={`v${bout.n}`} pair={ring.current} bout={bout.bout} on={bout.on} canSend={!!group && (!!bout.on || mates.some((m) => m.id === rival))} />}
+      {over && them && !bout.on && <Button label="Rematch" onPress={start} />}
+      {over && <Button kind="quiet" label={bout.on ? 'Back to fights' : 'Fight someone else'} onPress={() => { setBout(null); setRival(''); }} />}
     </View>
   );
   return (
     <View style={{ padding: 20, gap: 16 }}>
+      {!!group && <Bets onWatch={watch} />}
       <P>Pick someone and see who wins. Stronger lifts and body levels help, and so do recent points. Upsets happen.</P>
       <View style={{ gap: 8 }}>
         <P size={15} bold>Count points from the last</P>
@@ -62,17 +71,19 @@ export function FightGame({ toTop }: { toTop: () => void }) {
         ))}
       </View>
       {them && <Tape a={mine} b={them} />}
-      <Button disabled={!them} label={them ? `Fight ${them.name}` : 'Pick someone to fight'} onPress={start} />
+      <Button disabled={!them} label={them ? `Fight ${them.name}${mates.some((m) => m.id === rival) ? ' for fun' : ''}` : 'Pick someone to fight'} onPress={start} />
+      {them && mates.some((m) => m.id === rival) && <BetOn key={`${rival}-${days}`} rival={rival} name={them.name} days={span} />}
     </View>
   );
 }
 
 /** The two of them side by side, before the bell. */
 function Tape({ a, b }: { a: Fighter; b: Fighter }) {
-  const p = Math.round(chance(a, b) * 100);
+  const c = chance(a, b), p = Math.round(c * 100), odds = american(c);
   const top = (f: Fighter) => { const t = Object.entries(f.parts).sort((x, y) => y[1] - x[1])[0]; return t ? `${PARTS.find((x) => x.id === t[0])?.name}, ${levelName(t[1])}` : 'Not rated'; };
   const rows: [string, string, string][] = [
-    ['Odds', `${p}%`, `${100 - p}%`],
+    ['Odds', line(odds), line(flip(odds))],
+    ['Chance', `${p}%`, `${100 - p}%`],
     ['Strength', String(a.power), String(b.power)],
     ['Points', a.points.toLocaleString('en-US'), b.points.toLocaleString('en-US')],
     ['Best lift', a.lifts[0] ? `${a.lifts[0].max} lb` : 'None', b.lifts[0] ? `${b.lifts[0].max} lb` : 'None'],
@@ -94,21 +105,23 @@ function Tape({ a, b }: { a: Fighter; b: Fighter }) {
   );
 }
 
-function Verdict({ pair, bout, canSend }: { pair: [Fighter, Fighter]; bout: Bout; canSend: boolean }) {
-  const { group, sync } = useStore();
+function Verdict({ pair, bout, on, canSend }: { pair: [Fighter, Fighter]; bout: Bout; on?: FightBet; canSend: boolean }) {
+  const { me, group, sync } = useStore();
   const [sent, setSent] = useState(false);
   const { busy, error, act } = useAction();
   const w = pair[bout.winner].name, l = pair[1 - bout.winner].name;
+  const pot = on ? (on.sender_won ? on.win : on.bet) : 0, mine = !!on && (on.sender === me?.id) === on.sender_won, count = `${pot.toLocaleString('en-US')} ${pot === 1 ? 'point' : 'points'}`;
   return (
     <>
       <View accessibilityLiveRegion="polite" style={{ gap: 4 }}>
         <H size={34}>{w} wins!</H>
+        {!!on && <P bold color={mine ? C.ink : C.red}>{mine ? `You win ${count} from ${l}.` : `You lose ${count} to ${w}.`}</P>}
         <P>{bout.ending}</P>
       </View>
       {canSend && (sent ? <P bold>Sent to your group chat.</P> : (
         <Button kind="yellow" disabled={busy} label="Send result to group chat" onPress={async () => {
           if (await act(async () => {
-            try { await run(db!.from('messages').insert({ group_id: group!.id, text: `Degen fight: ${w} knocked out ${l}. ${bout.ending}`.slice(0, 500) })); } catch (e) { return explain(e); }
+            try { await run(db!.from('messages').insert({ group_id: group!.id, text: `Degen fight: ${w} knocked out ${l}${on ? ` and took ${count}` : ''}. ${bout.ending}`.slice(0, 500) })); } catch (e) { return explain(e); }
             return sync();
           })) setSent(true);
         }} />

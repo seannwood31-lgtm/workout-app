@@ -119,6 +119,27 @@ export const chance = (a: Fighter, b: Fighter) => {
   return edge(a) > edge(b) ? p : 1 - p;
 };
 
+/** American odds for a chance: +150 wins 150 on a bet of 100, -150 needs 150 to win 100. The server has the same sums. */
+export const american = (p: number) => { const n = Math.round(p * 1000); return n > 500 ? -Math.round((100 * n) / (1000 - n)) : Math.round((100 * (1000 - n)) / n); };
+export const line = (odds: number) => (odds > 0 ? `+${odds}` : `\u2212${-odds}`);
+/** What the other side sees. */
+export const flip = (odds: number) => (odds === 100 ? 100 : -odds);
+export const payout = (bet: number, odds: number) => { const [n, d] = odds > 0 ? [bet * odds, 100] : [bet * 100, -odds]; return Math.floor((2 * n + d) / (2 * d)); };
+/** The most someone can bet: no more than they have, and no more than the other person can pay. 0 when nothing works. */
+export const mostBet = (odds: number, mine: number, theirs: number) => {
+  let bet = Math.min(mine, Math.ceil(((theirs + 1) * (odds > 0 ? 100 : -odds)) / (odds > 0 ? odds : 100)));
+  while (bet > 0 && payout(bet, odds) > theirs) bet--;
+  return bet > 0 && payout(bet, odds) >= 1 ? bet : 0;
+};
+export const leastBet = (odds: number) => { let bet = 1; while (payout(bet, odds) < 1) bet++; return bet; };
+/** The same numbers in the same order for the same seed, so both people watch the same fight. */
+export const seeded = (seed: number): Rng => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+/** A fight for points, from the sender's side. bet is what the sender loses and win is what the rival loses. */
+export type FightBet = { id: string; week: string; sender: string; rival: string; days: number; chance: number; odds: number; bet: number; win: number; state: 'open' | 'declined' | 'done'; sender_won: boolean | null; seed: number | null; seen: boolean };
+/** How many need this person: offers to answer, and results they haven't watched. */
+export const fightsWaiting = (fights: FightBet[], me: string, minor: boolean) =>
+  fights.filter((f) => (f.rival === me ? f.state === 'open' && !minor : f.state === 'done' && !f.seen)).length;
+
 export type Anim = 'punch' | 'kick' | 'throw' | 'flex' | 'slam' | 'toss' | 'whiff';
 export type Blow = { by: 0 | 1; anim: Anim; prop?: 'barbell' | 'shaker' | 'chicken'; text: string; pow: string; /** From whoever has more points lately: bigger, and worth more. */ big?: true; damage: number; /** Health left after it, for both. */ hp: [number, number] };
 export type Fight = { blows: Blow[]; winner: 0 | 1; upset: boolean; ending: string };
@@ -159,8 +180,9 @@ const cut = (sum: number, n: number, rng: Rng) => {
   out[n - 1] += sum - out.reduce((a, b) => a + b, 0);
   return out;
 };
-export const fight = (a: Fighter, b: Fighter, rng: Rng): Fight => {
-  const both = [a, b], p = chance(a, b), winner: 0 | 1 = rng() < p ? 0 : 1, loser = (1 - winner) as 0 | 1;
+/** set is for a fight the server has already decided. */
+export const fight = (a: Fighter, b: Fighter, rng: Rng, set?: { chance: number; winner: 0 | 1 }): Fight => {
+  const both = [a, b], p = set?.chance ?? chance(a, b), winner: 0 | 1 = set ? set.winner : rng() < p ? 0 : 1, loser = (1 - winner) as 0 | 1;
   const upset = (winner === 0 ? p : 1 - p) < 0.5;
   // Whoever has more points lately lands the better punches: their special moves first, hitting harder.
   const better = a.points === b.points ? null : a.points > b.points ? 0 : 1;

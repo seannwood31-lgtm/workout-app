@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DEMO, SUPABASE_KEY, SUPABASE_URL } from './config';
 import { addDays, weekOf, type CheckIn, type Commitment, type Day, type Log, type Message, type Post, type State } from './logic';
+import type { FightBet } from './degen';
 import type { Split } from './plan';
 import type { SharedLevels } from './strength';
 import { privateData, readDay, readGoals, readLevels, readSplits, sharedDay, type PrivateData, type Remote } from './sync';
@@ -19,6 +20,8 @@ export type Group = {
   posts: Post[];
   /** The newest messages, oldest first. */
   chat: Message[];
+  /** This week's fights for points that you are part of, newest first. */
+  fights: FightBet[];
   logs: Record<string, Log>;
 };
 /** What group mates can see besides the log. */
@@ -88,7 +91,7 @@ export async function pullGroup(today: string): Promise<Group | null> {
   const since = addDays(today, -92);
   const members = must(await db!.from('group_members').select('user_id, people(name, goals, partner, splits, share_splits, levels, share_levels)').eq('group_id', g.id).order('joined_at')) ?? [];
   const ids = members.map((m) => m.user_id as string);
-  const [commitments, checks, days, posts, chat, gambled] = await Promise.all([
+  const [commitments, checks, days, posts, chat, gambled, fights] = await Promise.all([
     db!.from('commitments').select('id, name, per_week, source, created_by, starts, days').eq('group_id', g.id).order('created_at').then(must),
     pages<{ commitment_id: string; user_id: string; date: string }>((a, b) =>
       db!.from('check_ins').select('commitment_id, user_id, date').gte('date', addDays(today, -92)).order('date').order('user_id').order('commitment_id').range(a, b)),
@@ -97,6 +100,7 @@ export async function pullGroup(today: string): Promise<Group | null> {
     db!.from('posts').select('id, user_id, kind, text, answered, created_at, post_taps(user_id)').eq('group_id', g.id).order('created_at', { ascending: false }).limit(100).then(must),
     pullChat(g.id),
     db!.from('degen_weeks').select('user_id, net').eq('week', weekOf(today)[0]).in('user_id', ids).then(must),
+    db!.from('fight_bets').select('id, week, sender, rival, days, chance, odds, bet, win, state, sender_won, seed, seen').eq('week', weekOf(today)[0]).order('created_at', { ascending: false }).limit(50).then(must),
   ]);
   const logs: Record<string, Log> = {}, list: Group['members'] = [];
   for (const m of members) {
@@ -107,7 +111,7 @@ export async function pullGroup(today: string): Promise<Group | null> {
   }
   for (const d of days) if (logs[d.user_id]) logs[d.user_id].days[d.date] = readDay(d.data);
   return {
-    ...g, members: list, logs, chat,
+    ...g, members: list, logs, chat, fights: (fights ?? []) as FightBet[],
     commitments: (commitments ?? []).map((c) => ({ id: c.id, name: c.name, perWeek: c.per_week, source: c.source, by: c.created_by, ...(c.starts ? { starts: c.starts, days: c.days } : {}) })),
     posts: (posts ?? []).map((x) => ({ id: x.id, member: x.user_id, kind: x.kind, text: x.text, answered: x.answered, at: x.created_at, taps: x.post_taps.map((t) => t.user_id) })),
     checkIns: checks.map((c) => ({ commitment: c.commitment_id, member: c.user_id, date: c.date })),
@@ -129,10 +133,15 @@ export const explain = (e: unknown): string => {
   if (m.includes('invite not found')) return 'That invite no longer works. Ask your friend for a new link.';
   if (m.includes('already in a group')) return 'You can be in one group at a time. Leave your group first.';
   if (m.includes('group is full')) return 'That group is full. It already has 30 people.';
-  if (m.includes('adults only')) return 'You need to be 18 or older to send progress pics.';
+  if (m.includes('adults only')) return 'You need to be 18 or older for that.';
   if (m.includes('birth date needed')) return 'Close this and try again. We need your birth date first.';
   if (m.includes('not enough points')) return "You don't have that many points left to bet.";
   if (m.includes('finish your hand')) return 'You have a hand open already. Here it is.';
+  if (m.includes('they have too few')) return "They don't have enough points left to cover that bet.";
+  if (m.includes('odds moved')) return 'The odds just changed because one of you logged something. Check them and send it again.';
+  if (m.includes('already asked')) return 'You already have a bet waiting on them.';
+  if (m.includes('fight is gone')) return 'That bet was taken back or is already over.';
+  if (m.includes('not in your group')) return "They're not in your group anymore.";
   if (m.includes('no hand')) return 'That hand is over. Deal a new one.';
   if (m.includes('date on your phone')) return "Your phone's date looks off. Fix it, then try again.";
   if (m.includes('no group')) return "You're not in a group anymore.";

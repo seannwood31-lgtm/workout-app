@@ -6,6 +6,8 @@ import { Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body } from './src/Body';
 import { Calendar } from './src/Calendar';
+import { useAdult } from './src/Adult';
+import { fightsWaiting } from './src/degen';
 import { Degen } from './src/Degen';
 import { Group } from './src/Group';
 import { Lifts } from './src/Lifts';
@@ -21,7 +23,8 @@ import { Welcome } from './src/Welcome';
 const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group'], ['lifts', 'Lifts'], ['degen', 'Degen']] as const;
 
 function Main() {
-  const { s, today, me, unread } = useStore();
+  const { s, today, me, group, unread } = useStore();
+  const adult = useAdult(), fights = me && group ? fightsWaiting(group.fights, me.id, adult === false) : 0;
   const pad = useSafeAreaInsets();
   const [tab, setTab] = useState<(typeof tabs)[number][0]>('today');
   // null follows today, so the screen moves on at midnight.
@@ -50,6 +53,7 @@ function Main() {
               onPress={() => { if (id === 'today') setPicked(null); setLook(undefined); setTab(id); }}
               style={{ flex: 1, alignItems: 'center', paddingVertical: 9, gap: 2 }}>
               <Icon name={id} color={tab === id ? C.link : C.soft} />
+              {id === 'degen' && fights > 0 && <View accessibilityLabel={`${fights} ${fights === 1 ? 'fight' : 'fights'} waiting`} style={{ position: 'absolute', top: 3, left: '56%' }}><Count n={fights} /></View>}
               {id === 'group' && unread > 0 && <View accessibilityLabel={`${unread} new in the chat`} style={{ position: 'absolute', top: 3, left: '56%' }}><Count n={unread} /></View>}
               <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '600', color: tab === id ? C.link : C.soft }}>{label}</Text>
             </Pressable>
