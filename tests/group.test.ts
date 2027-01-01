@@ -51,3 +51,12 @@ test('gambling moves the leaderboard but never the points earned', () => {
   const rows = L.leaderboard({ logs: { a, b }, checkIns: [] }, [{ id: 'a', name: 'a', gamble: 130 }, { id: 'b', name: 'b', gamble: -40 }], today);
   assert.deepEqual(rows.map((r) => [r.member.id, r.points, r.earned, r.place]), [['a', 230, 100, 1], ['b', 160, 200, 2]]);
 });
+
+test('after a reset only new points count', () => {
+  const a = only(freshState(start)), at = (base: number) => L.leaderboard({ logs: { a }, checkIns: [] }, [{ id: 'a', name: 'a', base }], today)[0];
+  a.days['2026-12-28'] = done();
+  assert.deepEqual([at(100).points, at(100).earned], [0, 0]);
+  assert.equal(at(150).points, 0);
+  a.days['2026-12-29'] = done();
+  assert.equal(at(100).points, 100);
+});

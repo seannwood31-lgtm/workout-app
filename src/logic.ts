@@ -50,6 +50,8 @@ export type Member = {
   partner?: string;
   /** Points won minus lost on the Degen tab this week. */
   gamble?: number;
+  /** Points earned this week before they were reset to 0, which no longer count. */
+  base?: number;
 };
 export type Commitment = {
   id: string;
@@ -226,7 +228,7 @@ export const challengeStanding = (crew: Crew, member: string, c: Commitment, tod
 export const weekPoints = (log: Log, today: string) => weekOf(today).filter((d) => d <= today).reduce((n, d) => n + (dayScore(log, d) ?? 0), 0);
 /** Points earned this week plus what gambling added or took, highest first. People with the same points share a place. */
 export const leaderboard = (crew: Crew, members: Member[], today: string) => {
-  const rows = members.flatMap((m) => (crew.logs[m.id] ? [{ member: m, earned: weekPoints(crew.logs[m.id]!, today), gamble: m.gamble ?? 0 }] : []))
+  const rows = members.flatMap((m) => (crew.logs[m.id] ? [{ member: m, earned: Math.max(0, weekPoints(crew.logs[m.id]!, today) - (m.base ?? 0)), gamble: m.gamble ?? 0 }] : []))
     .map((r) => ({ ...r, points: Math.max(0, r.earned + r.gamble) })).sort((a, b) => b.points - a.points);
   return rows.map((r) => ({ ...r, place: rows.findIndex((x) => x.points === r.points) + 1 }));
 };
