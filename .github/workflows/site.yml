@@ -1,4 +1,4 @@
-# Checks every push, and puts a backup copy of the site on GitHub Pages. Netlify has the main one (see netlify.toml).
+# Checks every push, and publishes the site to GitHub Pages. Netlify has a second copy (see netlify.toml).
 name: Site
 on:
   push:

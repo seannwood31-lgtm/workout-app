@@ -29,16 +29,16 @@ Accounts and shared logs live in a [Supabase](https://supabase.com) project. The
 - Your group sees your workouts, goals, splits and level for each muscle (splits and levels can be hidden). Food, prayers, journal, notes, birth date, measurements, height and weight are private to you. Progress photos stay on the phone unless you send one to the group chat.
 - The app works offline and sends changes when it reconnects.
 - In Supabase, turn off **Authentication > Sign In / Providers > Email > Confirm email**, or new accounts wait for an email that may never arrive.
-- "Forgot password?" needs two settings. Supabase's own email service only writes to members of the project's team, so set up **Authentication > Emails > SMTP Settings** with a real mailbox, such as Gmail (`smtp.gmail.com`, port 465, an app password). Then set **Authentication > URL Configuration > Site URL** to the app's address, because that is where the link in the email goes.
+- "Forgot password?" needs two settings. Supabase's own email service only writes to members of the project's team, so set up **Authentication > Emails > SMTP Settings** with a real mailbox, such as Gmail (`smtp.gmail.com`, port 465, an app password). Then set **Authentication > URL Configuration > Site URL** to `https://seannwood31-lgtm.github.io/workout-app/`, because that is where the link in the email goes.
 - A free Supabase project pauses after about a week without use. Open the project in Supabase and resume it.
 
 To use another database, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY`.
 
 ## Put it online
 
-The app is at https://workout-app-0nuc.netlify.app. Netlify builds and publishes it from `main`, using the settings in `netlify.toml`. The free plan allows about 20 publishes a month and pauses the site when it runs out, so group changes into few pushes. Pushes that don't touch the app are skipped. If the address changes, update `APP_URL` in `src/config.ts`, which invites sent from Expo Go use.
+The app is on two addresses with the same accounts and groups. https://seannwood31-lgtm.github.io/workout-app/ (GitHub Pages) has no badge, so give people that one: invite links, password emails and the slideshow point there. https://workout-app-0nuc.netlify.app is the Netlify copy, and invites already sent with it keep working. Netlify builds and publishes it from `main`, using the settings in `netlify.toml`. The free plan allows about 20 publishes a month and pauses the site when it runs out, so group changes into few pushes. Pushes that don't touch the app are skipped. If the address changes, update `APP_URL` in `src/config.ts`.
 
-`.github/workflows/site.yml` runs the type check, tests and a web build on every push, and puts a backup copy at https://seannwood31-lgtm.github.io/workout-app/ on GitHub Pages. Both copies use the same accounts and groups, and invite links always point to the main address.
+`.github/workflows/site.yml` runs the type check, tests and a web build on every push, and publishes the GitHub Pages copy.
 
 ## Welcome and setup
 

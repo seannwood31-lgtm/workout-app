@@ -15,7 +15,7 @@ const read = (): Link => {
 export const opened: Link = read();
 
 export const sendReset = async (email: string): Promise<string> => {
-  const { error } = await db!.auth.resetPasswordForEmail(email.trim(), { redirectTo: APP_URL });
+  const { error } = await db!.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${APP_URL}/` });
   return error ? explain(error) : '';
 };
 /** Changes the password on a separate connection, so whoever is signed in on this phone stays signed in. */
