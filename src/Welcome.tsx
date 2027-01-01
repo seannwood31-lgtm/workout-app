@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Image, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { sendReset } from './reset';
@@ -10,9 +10,9 @@ import { Problem, useAction } from './useAction';
 /** Setup keeps one black and white look, whatever colors the app is set to. */
 export const NIGHT = '#111111', PALE = '#a8a8ad';
 
-/** The peak, with a smaller one inside it. */
+/** The logo. The mirrored letters are in the original. */
 export const Mark = ({ size = 76 }: { size?: number }) => (
-  <Svg width={size} height={size * 0.7} viewBox="0 0 56 39"><Path d="M28 0l28 39H42L28 19.5 14 39H0zM28 26l9 13H19z" fill="#fff" /></Svg>
+  <Image source={require('../assets/logo.jpg')} accessibilityLabel="S&J Fitness logo" style={{ width: size, height: size, borderRadius: size * 0.22 }} />
 );
 /** A full-width button for black screens. */
 export const White = ({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) => (
@@ -55,7 +55,7 @@ export function Welcome({ onStart }: { onStart: (invited: boolean) => void }) {
     <View style={{ flex: 1, alignItems: 'center', backgroundColor: NIGHT }}>
       <ScrollView style={{ width: '100%', maxWidth: WIDTH }} contentContainerStyle={{ flexGrow: 1, paddingTop: pad.top + 24, paddingBottom: pad.bottom + 20, paddingHorizontal: 24 }}>
         <Animated.View style={{ flex: 1, minHeight: 260, alignItems: 'center', justifyContent: 'center', gap: 18, opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] }}>
-          <Mark size={96} />
+          <Mark size={144} />
           <Text accessibilityRole="header" style={{ fontFamily: F.big, fontSize: 46, lineHeight: 52, letterSpacing: 5, textAlign: 'center', color: '#fff' }}>S&J FITNESS</Text>
           <Text style={{ fontSize: 18, color: PALE }}>Elevate Your Life.</Text>
           {!!invite && <P color="#fff" bold>A friend invited you to their group.</P>}
@@ -102,7 +102,7 @@ export function Welcome({ onStart }: { onStart: (invited: boolean) => void }) {
       <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete={fresh ? 'new-password' : 'current-password'} onSubmitEditing={go} placeholder={fresh ? 'At least 6 characters' : undefined} />
       <Problem text={error} />
       {fresh && logged && <P size={15}>The workouts already on this phone will be saved to your account.</P>}
-      {fresh && <P size={15} color={C.soft}>If you join a group, it sees your name, workouts, goals and habits. Everything else stays private.</P>}
+      {fresh && <P size={15} color={C.soft}>If you join a group, it sees your name, workouts, splits and body levels, and how many goals you finish. What your goals are stays private.</P>}
       <View style={{ alignItems: 'flex-start', gap: 10 }}>
         {!fresh && <Button small kind="quiet" label="Forgot password?" onPress={() => open('lost')} />}
         <Button small kind="quiet" label={fresh ? 'I already have an account' : 'Make a new account'} onPress={() => open(fresh ? 'old' : 'new')} />

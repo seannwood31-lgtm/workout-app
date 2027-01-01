@@ -6,7 +6,7 @@ import { addDays, weekOf, type CheckIn, type Commitment, type Day, type Log, typ
 import type { FightBet } from './degen';
 import type { Split } from './plan';
 import type { SharedLevels } from './strength';
-import { privateData, readDay, readGoals, readLevels, readSplits, sharedDay, type PrivateData, type Remote } from './sync';
+import { privateData, readDay, readGoals, readLevels, readMarks, readSplits, sharedDay, type PrivateData, type Remote } from './sync';
 
 export const db: SupabaseClient | null = DEMO ? null : createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
@@ -42,10 +42,11 @@ async function pages<T>(fetch: (from: number, to: number) => PromiseLike<{ data:
 }
 
 export async function pullMine(id: string): Promise<Remote & { name: string | null; share: Sharing; copy: { splits: Split[]; levels: SharedLevels } }> {
-  const [person, priv, days] = await Promise.all([
-    db!.from('people').select('name, goals, splits, share_splits, levels, share_levels').eq('id', id).maybeSingle().then(must),
+  const [person, goals, priv, days] = await Promise.all([
+    db!.from('people').select('name, splits, share_splits, levels, share_levels').eq('id', id).maybeSingle().then(must),
+    db!.rpc('my_goals').then(must) as Promise<unknown[] | null>,
     db!.from('private_details').select('data').eq('id', id).maybeSingle().then(must),
-    pages<{ date: string; data: unknown }>((a, b) => db!.from('days').select('date, data').eq('user_id', id).order('date').range(a, b)),
+    pages<{ date: string; data: unknown }>((a, b) => db!.rpc('my_days').order('date').range(a, b)),
   ]);
   const p = priv?.data as Partial<PrivateData> | undefined;
   return {
@@ -53,7 +54,7 @@ export async function pullMine(id: string): Promise<Remote & { name: string | nu
     share: { splits: person?.share_splits !== false, levels: person?.share_levels !== false },
     copy: { splits: readSplits(person?.splits), levels: readLevels(person?.levels) },
     // A new account's row starts with an empty list, before this phone has sent its goals.
-    goals: person && (person.goals as unknown[]).length ? readGoals(person.goals) : null,
+    goals: goals?.length ? readGoals(goals) : null,
     days: Object.fromEntries(days.map((d) => [d.date, readDay(d.data)])),
     priv: p ? { profile: p.profile ?? null, bests: p.bests ?? {}, notes: p.notes ?? {}, splits: p.splits ?? [], food: p.food ?? {}, foodGoals: p.foodGoals ?? null, prayers: p.prayers ?? {}, weights: p.weights ?? {}, measures: p.measures ?? {}, journal: p.journal ?? {}, ...(p.about ? { about: p.about } : {}) } : null,
   };
@@ -63,7 +64,7 @@ export async function pullMine(id: string): Promise<Remote & { name: string | nu
 export async function push(id: string, s: State, keys: string[]) {
   const days = keys.filter((k) => k.startsWith('day:')).map((k) => k.slice(4)).filter((d) => s.days[d]);
   for (let i = 0; i < days.length; i += 200)
-    must(await db!.from('days').upsert(days.slice(i, i + 200).map((date) => ({ user_id: id, date, data: sharedDay(s.days[date]) }))));
+    must(await db!.rpc('save_days', { list: days.slice(i, i + 200).map((date) => ({ date, data: sharedDay(s.days[date]) })) }));
   if (keys.includes('goals')) must(await db!.from('people').update({ goals: s.goals }).eq('id', id));
   if (keys.includes('private')) must(await db!.from('private_details').upsert({ id, data: privateData(s) }));
 }
@@ -98,26 +99,27 @@ export async function pullGroup(today: string): Promise<Group | null> {
   const g = must(await db!.from('groups').select('id, name, code, owner').maybeSingle());
   if (!g) return null;
   const since = addDays(today, -92);
-  const members = must(await db!.from('group_members').select('user_id, people(name, goals, partner, splits, share_splits, levels, share_levels)').eq('group_id', g.id).order('joined_at')) ?? [];
+  const members = must(await db!.from('group_members').select('user_id, people(name, partner, splits, share_splits, levels, share_levels)').eq('group_id', g.id).order('joined_at')) ?? [];
   const ids = members.map((m) => m.user_id as string);
-  const [commitments, checks, days, posts, chat, gambled, fights] = await Promise.all([
+  const [commitments, checks, days, posts, chat, gambled, fights, marks] = await Promise.all([
     db!.from('commitments').select('id, name, per_week, source, created_by, starts, days').eq('group_id', g.id).order('created_at').then(must),
     pages<{ commitment_id: string; user_id: string; date: string }>((a, b) =>
       db!.from('check_ins').select('commitment_id, user_id, date').gte('date', addDays(today, -92)).order('date').order('user_id').order('commitment_id').range(a, b)),
     pages<{ user_id: string; date: string; data: unknown }>((a, b) =>
-      db!.from('days').select('user_id, date, data').in('user_id', ids).gte('date', since).order('date').order('user_id').range(a, b)),
+      db!.from('days').select('user_id, date, data:shared').in('user_id', ids).gte('date', since).order('date').order('user_id').range(a, b)),
     db!.from('posts').select('id, user_id, kind, text, answered, created_at, post_taps(user_id)').eq('group_id', g.id).order('created_at', { ascending: false }).limit(100).then(must),
     pullChat(g.id),
     db!.from('degen_weeks').select('user_id, net').eq('week', weekOf(today)[0]).in('user_id', ids).then(must),
     db!.from('fight_bets').select('id, week, sender, rival, days, chance, odds, bet, win, state, sender_won, seed, seen').eq('week', weekOf(today)[0]).order('created_at', { ascending: false }).limit(50).then(must),
+    db!.rpc('group_marks', { since }).then(must) as Promise<{ user_id: string; marks: unknown }[] | null>,
     pullFaces(ids),
   ]);
   const logs: Record<string, Log> = {}, list: Group['members'] = [];
   for (const m of members) {
-    const p = m.people as unknown as { name: string; goals: unknown; partner: string | null; splits: unknown; share_splits: boolean; levels: unknown; share_levels: boolean } | null;
+    const p = m.people as unknown as { name: string; partner: string | null; splits: unknown; share_splits: boolean; levels: unknown; share_levels: boolean } | null;
     if (!p) continue;
     list.push({ gamble: gambled?.find((x) => x.user_id === m.user_id)?.net ?? 0, id: m.user_id, name: p.name, face: faces.get(m.user_id)?.data, splits: p.share_splits ? readSplits(p.splits) : null, levels: p.share_levels ? readLevels(p.levels) : null, ...(p.partner && ids.includes(p.partner) ? { partner: p.partner } : {}) });
-    logs[m.user_id] = { goals: readGoals(p.goals), days: {} as Record<string, Day> };
+    logs[m.user_id] = { goals: [], marks: readMarks(marks?.find((x) => x.user_id === m.user_id)?.marks), days: {} as Record<string, Day> };
   }
   for (const d of days) if (logs[d.user_id]) logs[d.user_id].days[d.date] = readDay(d.data);
   return {

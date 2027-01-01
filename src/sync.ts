@@ -1,5 +1,5 @@
 // Decides what to send and what to keep when this phone and the server differ. Pure, no React.
-import { emptyDay, type Day, type Exercise, type Goal, type State } from './logic.ts';
+import { emptyDay, type Day, type Exercise, type Goal, type Marks, type State } from './logic.ts';
 import type { Food, FoodGoals } from './food.ts';
 import type { Split } from './plan.ts';
 import type { Measures } from './progress.ts';
@@ -31,7 +31,7 @@ export const changes = (a: State, b: State): string[] => {
   return out;
 };
 
-/** A day as the group sees it, without the note. */
+/** A day as it is saved online. The note goes with the private part, and the server drops goal progress from what the group sees. */
 export const sharedDay = (d: Day): Omit<Day, 'note'> => {
   const { note: _, ...rest } = d;
   return rest;
@@ -101,6 +101,9 @@ export const readGoals = (x: unknown): Goal[] =>
       ...(g.kind === 'scripture' || g.kind === 'prayer' || g.kind === 'food' || g.kind === 'journal' ? { kind: g.kind } : {}),
     };
   });
+/** What the server says about a group mate's goals. */
+export const readMarks = (x: unknown): Marks =>
+  Object.fromEntries(Object.entries(obj(x)).flatMap(([d, v]) => { const [met, total, score] = list(v).map(numb); return /^\d{4}-\d\d-\d\d$/.test(d) && total > 0 ? [[d, [met ?? 0, total, score ?? 0]]] : []; })) as Marks;
 /** Splits as group mates see them. Also used on your own, so the two can be compared. */
 export const readSplits = (x: unknown): Split[] =>
   list(x).slice(0, 30).map((y, i) => {

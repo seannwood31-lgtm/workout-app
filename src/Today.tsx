@@ -313,7 +313,7 @@ function Goals({ onClose }: { onClose: () => void }) {
   };
   return (
     <Sheet title="Daily goals" onClose={onClose}>
-      <P color={C.soft}>Changes start today. Past days keep the goals they had.</P>
+      <P color={C.soft}>Changes start today. Past days keep the goals they had.{DEMO ? '' : ' Your group sees how many you finish, never what they are.'}</P>
       {active.map((g) => (
         <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>

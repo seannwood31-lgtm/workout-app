@@ -18,7 +18,7 @@ Scan the QR code with the Camera app on an iPhone that has [Expo Go](https://exp
 - **Today**: the Catholic Church's Gospel of the day and a prayer, your daily habits and Discipline Score, the day's workout, calories and protein.
 - **Body**: tap a muscle for its best exercises and your level, from Beginner to Elite. Track weight, measurements, records and photos, and look up any exercise.
 - **Calendar**: what you did each day, monthly completion and Perfect Days, a weekly report and a year in review.
-- **Group**: invite friends with a link, see each other's workouts and goals, rank by points, run challenges, pick an accountability partner, and share prayer requests and wins. Each person can change only their own.
+- **Group**: invite friends with a link, see each other's workouts and how many goals were done, rank by points, run challenges, pick an accountability partner, and share prayer requests and wins. Each person can change only their own.
 - **Lifts**: get a workout for any body part, set for your level, design your own split with the plus button, and lay it out over a whole month.
 - **Colors**: tap the three dots at the top of Today.
 
@@ -26,7 +26,7 @@ Scan the QR code with the Camera app on an iPhone that has [Expo Go](https://exp
 
 Accounts and shared logs live in a [Supabase](https://supabase.com) project. The tables and the rules for who can see and change what are in `supabase/migrations/`. The address and key in `src/config.ts` are meant to be public; the rules do the protecting.
 
-- Your group sees your workouts, goals, splits and level for each muscle (splits and levels can be hidden). Food, prayers, journal, notes, birth date, measurements, height and weight are private to you. Progress photos stay on the phone unless you send one to the group chat.
+- Your group sees your workouts, how many of your goals you did each day, splits and level for each muscle (splits and levels can be hidden). What your goals are is private: the server sends group mates only counts and scores (`group_marks()`), and `people.goals` and `days.data` can be read back only through `my_goals()` and `my_days()`. Food, prayers, journal, notes, birth date, measurements, height and weight are private to you. Progress photos stay on the phone unless you send one to the group chat.
 - The app works offline and sends changes when it reconnects.
 - In Supabase, turn off **Authentication > Sign In / Providers > Email > Confirm email**, or new accounts wait for an email that may never arrive.
 - "Forgot password?" needs two settings. Supabase's own email service only writes to members of the project's team, so set up **Authentication > Emails > SMTP Settings** with a real mailbox, such as Gmail (`smtp.gmail.com`, port 465, an app password). Then set **Authentication > URL Configuration > Site URL** to `https://seannwood31-lgtm.github.io/workout-app/`, because that is where the link in the email goes.
@@ -79,7 +79,7 @@ Targets come from [Strength Level](https://strengthlevel.com/strength-standards)
 
 ## Help tab
 
-It opens `GUIDE_URL` in `src/config.ts`. For now that is `public/guide.pdf`, a copy of the Canva slideshow, because the Canva editing link asks visitors to sign in. Once there is a public view link from Canva, put it there and delete the PDF.
+It opens `GUIDE_URL` in `src/config.ts`. For now that is `public/guide.pdf`, a copy of the Canva slideshow. The Canva links so far either ask visitors to sign in or let anyone edit the slides. Once there is a view-only public link, put it there and delete the PDF. Replacing only the PDF doesn't use up a Netlify publish.
 
 ## Commands
 

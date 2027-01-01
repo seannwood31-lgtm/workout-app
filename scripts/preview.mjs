@@ -8,6 +8,7 @@ const file = (path, type) => `"data:${type};base64,${readFileSync(`dist${path}`)
 const js = readFileSync(`dist/${src[1]}`, 'utf8')
   .replace(/"\/assets\/[^"]+?\.ttf"/g, (m) => file(JSON.parse(m), 'font/ttf'))
   .replace(/"\/assets\/[^"]+?\/lifts\/[^"]+?\.png"/g, (m) => file(JSON.parse(m), 'image/png'))
+  .replace(/"\/assets\/[^"]+?\/logo[^"]*?\.jpg"/g, (m) => file(JSON.parse(m), 'image/jpeg'))
   .replace(/<\/script/g, '<\\/script');
 const months = Object.fromEntries(readdirSync('public/readings').map((f) => [f.slice(0, 7), JSON.parse(readFileSync(`public/readings/${f}`, 'utf8'))]));
 html = html.replace(src[0], () => `<script type="application/json" id="readings">${JSON.stringify(months).replace(/</g, '\\u003c')}</script><script>${js}</script>`)

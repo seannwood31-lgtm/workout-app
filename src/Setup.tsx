@@ -210,7 +210,7 @@ function GroupStep({ frame, next }: StepProps) {
   return (
     <Paper {...frame} foot={<Night disabled={busy || !mode} label={busy ? 'One moment' : 'Continue'} onPress={go} />}>
       <H size={34}>Who's coming with you?</H>
-      <P color={C.soft}>{s.about?.blocker === 'accountability' ? 'You said accountability holds you back, so a group is a good place to start. ' : ''}Members see each other's workouts, goals and habits. Nobody can change anyone else's.</P>
+      <P color={C.soft}>{s.about?.blocker === 'accountability' ? 'You said accountability holds you back, so a group is a good place to start. ' : ''}Members see each other's workouts and how many goals were done, but not what the goals are. Nobody can change anyone else's.</P>
       <Option label="Create an accountability group" on={mode === 'new'} onPress={() => pick('new')} />
       {mode === 'new' && <Field label="Group name" value={name} onChangeText={setName} maxLength={40} placeholder="Lift crew" />}
       <Option label="Join a friend's group" on={mode === 'join'} onPress={() => pick('join')} />

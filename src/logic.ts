@@ -35,8 +35,10 @@ export type Goal = {
   from: string;
   until?: string;
 };
-/** The part of a person's data their group can see. */
-export type Log = { days: Record<string, Day>; goals: Goal[] };
+/** A day's goals as group mates see them: how many were done, out of how many, and the score. Never what they are. */
+export type Marks = Record<string, [met: number, total: number, score: number]>;
+/** One person's days. For a group mate, goals is empty and marks stands in for it. */
+export type Log = { days: Record<string, Day>; goals: Goal[]; marks?: Marks };
 export type Member = {
   id: string;
   name: string;
@@ -139,6 +141,7 @@ export const goalsOn = (s: Log, date: string): Goal[] =>
 export const progressOf = (day: Day | undefined, g: Goal) =>
   g.workout ? (day?.finished ? 1 : 0) : day?.progress[g.id] ?? 0;
 export const goalScore = (s: Log, date: string) => {
+  if (s.marks) { const [done, of] = s.marks[date] ?? [0, 0]; return { met: done, total: of, all: of > 0 && done === of }; }
   const goals = goalsOn(s, date);
   const met = goals.filter((g) => progressOf(s.days[date], g) >= g.target).length;
   return { met, total: goals.length, all: goals.length > 0 && met === goals.length };
@@ -146,6 +149,7 @@ export const goalScore = (s: Log, date: string) => {
 
 /** The Discipline Score: how much of the day's goals is done, out of 100. null when there was nothing to do. */
 export const dayScore = (s: Log, date: string): number | null => {
+  if (s.marks) return s.marks[date]?.[2] ?? null;
   const goals = goalsOn(s, date);
   if (!goals.length) return null;
   return Math.floor((goals.reduce((n, g) => n + Math.min(1, progressOf(s.days[date], g) / g.target), 0) / goals.length) * 100 + 1e-9);

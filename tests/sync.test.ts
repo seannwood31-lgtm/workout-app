@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emptyDay } from '../src/logic.ts';
+import { dayScore, emptyDay, goalScore, streak, type Log } from '../src/logic.ts';
 import { freshState } from '../src/seed.ts';
 import * as Y from '../src/sync.ts';
 
@@ -67,4 +67,12 @@ test('shared splits read the same on both sides, and bad ones are made safe', ()
   assert.deepEqual(Y.readSplits(mine), mine);
   assert.deepEqual(Y.readSplits('x'), []);
   assert.deepEqual(Y.readSplits([{ days: [{ moves: [{ sets: 'lots' }] }] }])[0].days[0].moves, [{ name: 'Exercise', sets: 0, reps: 0 }]);
+});
+test("a group mate's goals come as counts only, and score the same as the real ones", () => {
+  const goals = [{ id: 'w', name: 'Workout', target: 1, unit: '', step: 1, workout: true, from: '2026-12-01' }, { id: 'x', name: 'Secret', target: 100, unit: 'oz', step: 10, from: '2026-12-01' }];
+  const d = { ...day('Legs'), finished: true, progress: { x: 50 } }, own: Log = { goals, days: { '2026-12-02': d } };
+  const mate: Log = { goals: [], days: {}, marks: Y.readMarks({ '2026-12-02': [1, 2, 75], bad: [1, 1, 1], '2026-12-03': 'x' }) };
+  assert.deepEqual(Object.keys(mate.marks!), ['2026-12-02']);
+  for (const f of [goalScore, dayScore]) assert.deepEqual(f(mate, '2026-12-02'), f(own, '2026-12-02'));
+  assert.equal(dayScore(mate, '2026-12-03'), null); assert.equal(streak(mate, '2026-12-02'), 0);
 });

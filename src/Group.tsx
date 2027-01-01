@@ -62,7 +62,7 @@ function NoGroup() {
       {invite && found ? (
         <View style={{ backgroundColor: C.accent, borderRadius: 16, padding: 16, gap: 12 }}>
           <H>Join {found}?</H>
-          <P>Members will see your workouts, goals, splits and body levels. Only you can change them.</P>
+          <P>Members will see your workouts, splits, body levels and how many of your goals you finish, but not what the goals are. Only you can change them.</P>
           <Button disabled={join.busy} label={`Join ${found}`} onPress={() => join.act(async () => { await rpc('join_group', { invite }); setInvite(null); await sync(); })} />
           <Button kind="quiet" label="Not now" onPress={() => setInvite(null)} />
         </View>
@@ -189,7 +189,7 @@ function InviteSheet({ onClose }: { onClose: () => void }) {
     <Sheet title={`Invite to ${g!.name}`} onClose={onClose}>
       <P>Send this link to your friends. They make an account, then they're in.</P>
       <LinkBox link={link} message={`Join ${g!.name} on S&J Fitness`} />
-      <P size={15} color={C.soft}>Anyone with the link can join and see everyone's workouts, goals, splits, body levels and the chat, so only send it to people you want in.</P>
+      <P size={15} color={C.soft}>Anyone with the link can join and see everyone's workouts, splits, body levels, how many goals they finish and the chat, so only send it to people you want in.</P>
       {g!.owner === me!.id && <Button kind="quiet" disabled={busy} label="Make a new link and stop the old one" onPress={() => act(async () => { await rpc('new_invite'); await sync(); })} />}
       <Problem text={error} />
     </Sheet>
@@ -431,7 +431,7 @@ function MemberSheet({ member: m, members, mine, crew, commitments, onClose, chi
   const log = crew.logs[m.id];
   if (!log) return (
     <Sheet title={m.name} onClose={onClose}>
-      <P>{m.name} hasn't joined yet. Once they do, their workouts, goals and calendar show up here.</P>
+      <P>{m.name} hasn't joined yet. Once they do, their workouts and calendar show up here.</P>
       {children}
     </Sheet>
   );

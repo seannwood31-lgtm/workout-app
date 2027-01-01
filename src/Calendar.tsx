@@ -30,7 +30,8 @@ export function Calendar({ openDay, log, start }: { openDay?: (d: string) => voi
   const [verseOn, setVerseOn] = useState('');
   const day = s.days[picked], verse = verseFor(picked, store.s.about?.strengthen);
   const reading = useReading(picked, picked <= today);
-  const goals = goalsOn(s, picked);
+  // A group mate's goals come without names, so only how many were done can show.
+  const goals = goalsOn(s, picked), shown = goalScore(s, picked);
   // Food is private, so a group mate's calendar never has any.
   const ate = totals(log ? undefined : store.s.food[picked]);
   return (
@@ -100,6 +101,16 @@ export function Calendar({ openDay, log, start }: { openDay?: (d: string) => voi
             </View>
           );
         })}
+        {s.marks && picked <= today && shown.total > 0 && (
+          <View style={{ gap: 8 }}>
+            <P>{shown.met} of {shown.total} goals done</P>
+            <View aria-hidden style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {Array.from({ length: shown.total }, (_, i) => (
+                <View key={i} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: i < shown.met ? C.main : C.line, alignItems: 'center', justifyContent: 'center' }}>{i < shown.met && <Tick size={14} />}</View>
+              ))}
+            </View>
+          </View>
+        )}
         {ate.items > 0 && <P>{ate.calories.toLocaleString('en-US')} calories, {ate.protein.toLocaleString('en-US')} g protein</P>}
         {!log && picked <= today && goals.some((g) => g.kind === 'scripture') && (
           <View style={{ gap: 8 }}>
