@@ -26,7 +26,7 @@ import { Welcome } from './src/Welcome';
 const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group'], ['lifts', 'Lifts'], ['degen', 'Degen'], ['help', 'Help']] as const;
 
 function Main() {
-  const { s, today, me, group, unread } = useStore();
+  const { s, today, me, group, unread, support } = useStore();
   const adult = useAdult(), fights = me && group ? fightsWaiting(group.fights, me.id, adult === false) : 0;
   const pad = useSafeAreaInsets(), narrow = useWindowDimensions().width < 360;
   const [reset, setReset] = useState(!!opened);
@@ -61,6 +61,7 @@ function Main() {
               <Icon name={id} color={tab === id ? C.link : C.soft} />
               {id === 'degen' && fights > 0 && <View accessibilityLabel={`${fights} ${fights === 1 ? 'fight' : 'fights'} waiting`} style={{ position: 'absolute', top: 3, left: '56%' }}><Count n={fights} /></View>}
               {id === 'group' && unread > 0 && <View accessibilityLabel={`${unread} new in the chat`} style={{ position: 'absolute', top: 3, left: '56%' }}><Count n={unread} /></View>}
+              {id === 'help' && support.unread > 0 && <View accessibilityLabel={`${support.unread} new in support`} style={{ position: 'absolute', top: 3, left: '56%' }}><Count n={support.unread} /></View>}
               <Text numberOfLines={1} style={{ fontSize: narrow ? 10 : 11.5, fontWeight: '600', color: tab === id ? C.link : C.soft }}>{label}</Text>
             </Pressable>
           ))}

@@ -95,6 +95,24 @@ export async function pullPhoto(message: string): Promise<string | null> {
   return row.data;
 }
 
+/** Who answers support, and how many of the other side's messages are waiting. */
+export type SupportStatus = { staff: boolean; unread: number };
+export type SupportMessage = { id: string; text: string; fromSupport: boolean; seen: boolean; at: string; by?: string };
+export type SupportChat = { person: string; name: string; text: string; fromSupport: boolean; at: string; unread: number };
+export async function pullSupportStatus(): Promise<SupportStatus> {
+  const r = must(await db!.rpc('support_status')) as SupportStatus | null;
+  return { staff: r?.staff === true, unread: r?.unread ?? 0 };
+}
+/** One support chat, oldest first: your own, or someone's when support opens it. */
+export async function pullSupport(who?: string): Promise<SupportMessage[]> {
+  const rows = (must(await db!.rpc('support_chat', { who: who ?? null })) ?? []) as { id: string; text: string; from_support: boolean; seen: boolean; at: string; by_name: string | null }[];
+  return rows.reverse().map((m) => ({ id: m.id, text: m.text, fromSupport: m.from_support, seen: m.seen, at: m.at, ...(m.by_name ? { by: m.by_name } : {}) }));
+}
+export async function pullSupportInbox(): Promise<SupportChat[]> {
+  const rows = (must(await db!.rpc('support_inbox')) ?? []) as { person: string; name: string; text: string; from_support: boolean; at: string; unread: number }[];
+  return rows.map((c) => ({ person: c.person, name: c.name, text: c.text, fromSupport: c.from_support, at: c.at, unread: c.unread }));
+}
+
 export async function pullGroup(today: string): Promise<Group | null> {
   const g = must(await db!.from('groups').select('id, name, code, owner').maybeSingle());
   if (!g) return null;
