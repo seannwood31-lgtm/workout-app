@@ -68,6 +68,12 @@ begin
   then raise exception 'too many messages'; end if;
   insert into public.support_messages (person, author, from_support, text)
     values (chat, auth.uid(), chat <> auth.uid(), trim(message)) returning id into made;
+  if chat = auth.uid() then
+    perform private.send_alert((select array_agg(s.user_id) from public.support_staff s where s.user_id <> chat),
+      (select p.name from public.people p where p.id = chat) || ' needs help', trim(message), 'support');
+  else
+    perform private.send_alert(array[chat], 'Support answered', trim(message), 'support');
+  end if;
   return made;
 end $$;
 -- Marks the other side's messages seen, up to the newest one on the screen.

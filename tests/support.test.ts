@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 
 const [boss, joey, ann, bob] = [1, 2, 3, 4].map((n) => `00000000-0000-0000-0000-00000000000${n}`);
 test('only the person and support can read or write a support chat', async () => {
   const pg = new PGlite();
-  // The parts of Supabase the migration leans on.
-  await pg.exec(`create role anon; create role authenticated; create schema auth; create schema private;
-    grant usage on schema auth, private to authenticated;
+  // The real migrations, with stand-ins for the parts Supabase adds.
+  await pg.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
-    create table public.people (id uuid primary key, name text not null);
-    insert into public.people values ('${boss}', 'Boss'), ('${joey}', 'Joey'), ('${ann}', 'Ann'), ('${bob}', 'Bob');`);
-  await pg.exec(readFileSync(new URL('../supabase/migrations/20270102050000_support.sql', import.meta.url), 'utf8'));
+    grant usage on schema auth to authenticated;
+    create schema net; create function net.http_post(url text, body jsonb) returns bigint language sql as $$ select 1::bigint $$;`);
+  const dir = new URL('../supabase/migrations/', import.meta.url);
+  for (const f of readdirSync(dir).sort()) await pg.exec(readFileSync(new URL(f, dir), 'utf8').replace(/create extension[^;]*pg_net;/, ''));
+  for (const [who, name] of [[boss, 'Boss'], [joey, 'Joey'], [ann, 'Ann'], [bob, 'Bob']])
+    await pg.exec(`insert into auth.users values ('${who}'); insert into public.people (id, name) values ('${who}', '${name}');
+      insert into private.push_subs values ('https://web.push.apple.com/${name}', '${who}', '${'B'.repeat(87)}', '${'a'.repeat(22)}')`);
+  /** The alerts waiting to go out. */
+  const alerts = async () => (await pg.query<Record<string, any>>('delete from private.push_queue returning people, title, body, page')).rows;
   await pg.exec(`insert into public.support_staff values ('${boss}'), ('${joey}')`);
   const as = async (who: string, sql: string, role = 'authenticated') => {
     await pg.exec(`set role ${role}; set test.uid = '${who}'`);
@@ -23,6 +28,7 @@ test('only the person and support can read or write a support chat', async () =>
 
   const [{ id }] = await as(ann, `select public.send_support(' My log is gone ') as id`);
   assert.deepEqual([await status(boss), await status(joey), await status(ann)], [{ staff: true, unread: 1 }, { staff: true, unread: 1 }, { staff: false, unread: 0 }]);
+  assert.deepEqual(await alerts(), [{ people: [boss, joey], title: 'Ann needs help', body: 'My log is gone', page: 'support' }]);
   const box = await as(joey, 'select * from public.support_inbox()');
   assert.deepEqual(box.map((r) => [r.name, r.text, Number(r.unread)]), [['Ann', 'My log is gone', 1]]);
 
@@ -38,6 +44,7 @@ test('only the person and support can read or write a support chat', async () =>
   await as(joey, `select public.see_support('${id}', '${ann}')`);
   assert.deepEqual(await status(boss), { staff: true, unread: 0 });
   await as(joey, `select public.send_support('Looking now', '${ann}')`);
+  assert.deepEqual(await alerts(), [{ people: [ann], title: 'Support answered', body: 'Looking now', page: 'support' }]);
   assert.deepEqual(await status(ann), { staff: false, unread: 1 });
   assert.deepEqual((await chat(ann)).map((r) => [r.text, r.from_support, r.seen, r.by_name]), [['Looking now', true, false, null], ['My log is gone', false, true, null]]);
   assert.equal((await chat(boss, ann))[0].by_name, 'Joey');

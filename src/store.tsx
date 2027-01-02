@@ -4,6 +4,7 @@ import { AppState, Platform } from 'react-native';
 import { db, explain, pullChat, pullGroup, pullMine, pullSupportStatus, push, forgetPhotos, rpc, run, type Group, type Sharing, type SupportStatus } from './cloud';
 import { DEMO } from './config';
 import { emptyDay, keyOf, missingHabits, uid, type Day, type State } from './logic';
+import { clearAlerts, keepAlerts, onAlertTap, turnOff } from './push';
 import { ownerOf, removeAllPhotos } from './photos';
 import { dropOldHistory, freshState, sampleState, withCrew } from './seed';
 import { isTheme, type ThemeId } from './themes';
@@ -36,9 +37,12 @@ type Ctx = {
   loadChat: () => Promise<void>;
   /** Marks the chat read up to a message's time. */
   readChat: (at: string) => void;
-  /** Whether you answer support, and how many support messages wait for you. */
-  support: SupportStatus;
+  /** Whether you answer support, and how many support messages wait for you. null until the server has said. */
+  support: SupportStatus | null;
   loadSupport: () => Promise<void>;
+  /** What a tapped alert asks to open, such as 'chat', until it is open. */
+  asked: string | null;
+  ask: (page: string | null) => void;
   /** Shows a gambling result on the leaderboard right away. */
   noteGamble: (net: number) => void;
   invite: string | null;
@@ -85,8 +89,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [offline, setOffline] = useState('');
   const [invite, setInviteState] = useState<string | null>(null);
   const [share, putShare] = useState<Sharing>({ splits: true, levels: true });
-  const [support, setSupport] = useState<SupportStatus>({ staff: false, unread: 0 });
+  const [support, setSupport] = useState<SupportStatus | null>(null);
   const [chatRead, setChatRead] = useState('');
+  const [asked, ask] = useState<string | null>(null);
   const groupId = useRef<string | null>(null);
   groupId.current = group?.id ?? null;
   // The latest values, for code that runs after an await.
@@ -100,7 +105,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const put = useCallback((next: State) => { now.current = next; setS(next); write(KEY, next); }, []);
   const keep = useCallback((next: Saved) => { saved.current = next; write(SYNC, next); }, []);
   const setTheme = useCallback((id: ThemeId) => { setColors(id); setThemeState(id); write(THEME, id); }, []);
-  const readChat = useCallback((at: string) => { setChatRead(at); write(CHAT, at); }, []);
+  const readChat = useCallback((at: string) => { setChatRead(at); write(CHAT, at); clearAlerts('chat').catch(() => {}); }, []);
   const loadChat = useCallback(async () => {
     const id = groupId.current;
     if (!id) return;
@@ -115,7 +120,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const id = saved.current.user;
     try {
       const got = await pullSupportStatus();
-      if (saved.current.user === id) setSupport((old) => (old.staff === got.staff && old.unread === got.unread ? old : got));
+      if (saved.current.user !== id) return;
+      if (!got.unread) clearAlerts('support').catch(() => {});
+      setSupport((old) => (old?.staff === got.staff && old.unread === got.unread ? old : got));
     } catch { /* The next sync tries again. */ }
   }, []);
   const noteGamble = useCallback((net: number) => {
@@ -132,7 +139,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const id = session.user.id;
     // A different person signed in: their account replaces what was on the phone.
     if (saved.current.user && saved.current.user !== id) {
-      put(freshState(keyOf(new Date()))); keep({ user: null, name: '', unsent: [] }); setGroup(null); setSupport({ staff: false, unread: 0 });
+      put(freshState(keyOf(new Date()))); keep({ user: null, name: '', unsent: [] }); setGroup(null); setSupport(null);
     }
     let mine = await pullMine(id);
     if (mine.name === null) {
@@ -189,6 +196,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (code) setInviteState(code);
       if (Platform.OS === 'web' && db) {
         const linked = inviteCode(window.location.search);
+        const page = new URLSearchParams(window.location.search).get('open');
+        if (page) { ask(page); window.history.replaceState(null, '', window.location.pathname); }
         if (linked) { setInvite(linked); window.history.replaceState(null, '', window.location.pathname); }
       }
       const day = keyOf(new Date());
@@ -197,6 +206,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sync();
     })();
   }, [put, setInvite, sync]);
+
+  const myId = me?.id;
+  useEffect(() => { if (myId && synced) keepAlerts().catch(() => {}); }, [myId, synced]);
+  useEffect(() => onAlertTap((page) => { ask(page); sync(); }), [sync]);
 
   // The app can stay open past midnight, and group mates log while it is open.
   useEffect(() => {
@@ -228,7 +241,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const forget = () => {
     clearTimeout(timer.current);
     keep({ user: null, name: '', unsent: [] });
-    put(freshState(today)); setMe(null); setGroup(null); setSupport({ staff: false, unread: 0 }); setSynced(false); setOffline(''); readChat(''); putShare({ splits: true, levels: true }); forgetPhotos();
+    put(freshState(today)); setMe(null); setGroup(null); setSupport(null); setSynced(false); setOffline(''); readChat(''); putShare({ splits: true, levels: true }); forgetPhotos();
   };
   const unread = me && group ? group.chat.filter((m) => m.member !== me.id && m.at > chatRead).length : 0;
   const joinInvited: Ctx['joinInvited'] = async () => {
@@ -268,19 +281,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const signOut: Ctx['signOut'] = async () => {
     await sync();
     if (saved.current.unsent.length) return "Some changes haven't been saved online yet. Connect to the internet, then sign out.";
+    await turnOff().catch(() => {});
     await db!.auth.signOut({ scope: 'local' });
     forget();
     return '';
   };
   const deleteAccount: Ctx['deleteAccount'] = async () => {
     try { await rpc('delete_account'); } catch (e) { return explain(e); }
+    await turnOff().catch(() => {});
     await db!.auth.signOut({ scope: 'local' }).catch(() => {});
     await removeAllPhotos(ownerOf(me)).catch(() => {});
     forget();
     return '';
   };
   return (
-    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, unread, loadChat, readChat, support, loadSupport, noteGamble, invite, setInvite, sync, share, setShare, rename, joinInvited, signUp, signIn, signOut, deleteAccount }}>
+    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, unread, loadChat, readChat, support, loadSupport, asked, ask, noteGamble, invite, setInvite, sync, share, setShare, rename, joinInvited, signUp, signIn, signOut, deleteAccount }}>
       {children}
     </StoreContext.Provider>
   );

@@ -44,11 +44,17 @@ The app is on two addresses with the same accounts and groups. https://seannwood
 
 `src/Welcome.tsx` is the first screen and the account form. A new account then gets the questions in `src/Setup.tsx`, one per screen. `src/onboarding.ts` turns the answers into habits, food targets and a four-week plan, and every question says what its answer changes. Accounts made before setup existed are never sent there; they can start it from **Change goals**. Calories use the Mifflin-St Jeor formula, for adults only. Sign-in is by email: Apple needs a paid developer account and Google needs a Google Cloud project.
 
-Reminders are calendar files in `public/`, because a website can't alert a phone by itself without a push server.
+Daily reminders are calendar files in `public/`. The alerts described below are for the group chat and support.
 
 ## Group chat and nudges
 
 `src/Chat.tsx`. A nudge is a chat message with the person it was meant for, and its words can be edited first. The chat refreshes every 4 seconds while open and with the 30-second sync otherwise. Unread counts are kept on each phone. Only the group's members can read or write it, enforced in the database.
+
+### Notifications
+
+Each new chat message or nudge alerts everyone else in the group who turned notifications on, from the card on the Group tab or in its Settings. On an iPhone (iOS 16.4 or newer) this works only when the app is opened from the Home Screen.
+
+A new row in `messages` fires a trigger that calls `private.send_alert(people, title, body, page)`, which any other feature can use too. It queues the alert and calls the `push` edge function (`supabase/functions/push`, deployed without JWT checks because it can only send what is queued, once). `public/sw.js` shows the alert, and `src/push.ts` turns it on and off. The keys that sign alerts were made by the function and are stored in `private.push_keys`. Don't replace them, or everyone has to turn notifications on again. To set up another database, change the address in the `push` migration, deploy the function and call it once with `{}` so that it makes its keys.
 
 ### Photos in the chat
 
@@ -60,7 +66,7 @@ Reminders are calendar files in `public/`, because a website can't alert a phone
 
 ## Live support
 
-`src/Support.tsx`, in the Help tab. Anyone signed in can message the people who run the app, in any group or none. Only that person and support can read the chat. Support sees everyone's chats there instead, with the person's name and nothing else about them. Who is on support is the `support_staff` table, changed by hand in Supabase, never from the app. A chat refreshes every 4 seconds while open, and the number on the Help tab with the 30-second sync. Someone can send 20 messages in 10 minutes.
+`src/Support.tsx`, in the Help tab. Anyone signed in can message the people who run the app, in any group or none. Only that person and support can read the chat. Support sees everyone's chats there instead, with the person's name and nothing else about them. Who is on support is the `support_staff` table, changed by hand in Supabase, never from the app. A chat refreshes every 4 seconds while open, and the number on the Help tab with the 30-second sync. Someone can send 20 messages in 10 minutes. A new message alerts everyone on support, and an answer alerts the person, on phones with notifications on.
 
 ## Degen tab
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AlertsCard, AlertsSetting, useAlerts } from './Alerts';
 import { Count, useFreeArea } from './Chat';
 import { explain, pullSupport, pullSupportInbox, rpc, type SupportChat, type SupportMessage } from './cloud';
 import { keyOf } from './logic';
@@ -17,21 +18,29 @@ const when = (at: string) => {
 
 /** The support part of the Help tab: a chat with the people who run the app or, for them, everyone's chats. */
 export function Support() {
-  const { support } = useStore();
+  const { support, offline, asked, ask } = useStore();
+  const alerts = useAlerts();
   const [open, setOpen] = useState(false);
-  if (support.staff) return <Inbox />;
+  // An alert was tapped. Support goes to the list of chats, since the alert doesn't say whose it was.
+  useEffect(() => {
+    if (asked !== 'support' || !support) return;
+    if (!support.staff) setOpen(true);
+    ask(null);
+  }, [asked, ask, support]);
+  if (!support) return <View style={{ gap: 12 }}><H>Ask for help</H><P color={C.soft}>{offline || 'Connecting to support...'}</P></View>;
+  if (support.staff) return <View style={{ gap: 24 }}><Inbox unread={support.unread} /><AlertsSetting alerts={alerts} /></View>;
   return (
     <View style={{ gap: 12 }}>
       <H>Ask for help</H>
       <P>Stuck, or something looks wrong? Message the people who run S&J Fitness and they'll answer here as soon as they can.</P>
       <Row title="Chat with support" line={support.unread ? 'You have a new answer' : 'Only you and support can read it'} unread={support.unread} onPress={() => setOpen(true)} />
+      <AlertsCard alerts={alerts} />
       {open && <SupportScreen title="Support" onClose={() => setOpen(false)} />}
     </View>
   );
 }
 
-function Inbox() {
-  const { support } = useStore();
+function Inbox({ unread }: { unread: number }) {
   const [chats, setChats] = useState<SupportChat[] | null>(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<SupportChat | null>(null);
@@ -44,7 +53,7 @@ function Inbox() {
     load();
     const t = setInterval(load, 10_000);
     return () => clearInterval(t);
-  }, [load, open, support.unread]);
+  }, [load, open, unread]);
   return (
     <View style={{ gap: 12 }}>
       <H>Support messages</H>
