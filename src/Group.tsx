@@ -9,6 +9,7 @@ import { APP_URL, DEMO } from './config';
 import { addDays, dateOf, goalScore, ME, streak, uid, weekOf, weekStanding, type Commitment, type Crew, type Member, type Post } from './logic';
 import type { Split } from './plan';
 import { ownerOf, removeAllPhotos } from './photos';
+import { AlertsCard, AlertsSetting, useAlerts } from './Alerts';
 import { ChatRow, ChatScreen, NudgeSheet } from './Chat';
 import { Badge, MyFace } from './Face';
 import { Challenge, Leaderboard, NewChallenge, Wall, type WallActions } from './GroupExtras';
@@ -95,11 +96,16 @@ function NoGroup() {
 // ---- The real group ---------------------------------------------------------------------------
 
 function LiveGroup() {
-  const { s, me, group: g, today, sync, offline, invite, setInvite, unread, loadChat, share, setShare } = useStore();
+  const { s, me, group: g, today, sync, offline, invite, setInvite, unread, loadChat, asked, ask, share, setShare } = useStore();
+  const alerts = useAlerts();
   const [viewing, setViewing] = useState<Member | null>(null);
   const [sheet, setSheet] = useState<'add' | 'challenge' | 'invite' | 'settings' | 'chat' | null>(null);
   const [nudge, setNudge] = useState<{ to: Member; text: string } | null>(null);
   const { busy, error, act } = useAction();
+  useEffect(() => {
+    if (asked !== 'chat') return;
+    setViewing(null); setNudge(null); setSheet('chat'); ask(null);
+  }, [asked, ask]);
   // Your own log comes from this phone, so a set you just ticked shows at once.
   const crew: Crew = { logs: { ...g!.logs, [me!.id]: s }, checkIns: g!.checkIns };
   const partner = g!.members.find((m) => m.id === me!.id)?.partner;
@@ -135,7 +141,7 @@ function LiveGroup() {
       <Board name={g!.name} crew={crew} members={members} mine={me!.id} commitments={g!.commitments}
         posts={g!.posts} wall={wall} owner={g!.owner === me!.id} partner={partner} onChallenge={() => setSheet('challenge')}
         note={offline ? `Not up to date. ${offline}` : ''} error={error} onMember={setViewing} onNudge={(to, text) => setNudge({ to, text })}
-        chat={<ChatRow chat={g!.chat} members={members} mine={me!.id} unread={unread} onPress={() => setSheet('chat')} />}
+        chat={<><ChatRow chat={g!.chat} members={members} mine={me!.id} unread={unread} onPress={() => setSheet('chat')} /><AlertsCard alerts={alerts} /></>}
         header={<View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ flex: 1 }}><Button kind="yellow" label="Invite friends" onPress={() => setSheet('invite')} /></View>
           <Button kind="quiet" label="Settings" onPress={() => setSheet('settings')} />
@@ -175,7 +181,7 @@ function LiveGroup() {
       )}
       {sheet === 'challenge' && <NewChallenge onClose={() => setSheet(null)} onSave={addCommitment} />}
       {sheet === 'invite' && <InviteSheet onClose={() => setSheet(null)} />}
-      {sheet === 'settings' && <SettingsSheet onClose={() => setSheet(null)} />}
+      {sheet === 'settings' && <SettingsSheet alerts={alerts} onClose={() => setSheet(null)} />}
     </>
   );
 }
@@ -210,7 +216,7 @@ function LinkBox({ link, message }: { link: string; message: string }) {
   );
 }
 
-function SettingsSheet({ onClose }: { onClose: () => void }) {
+function SettingsSheet({ alerts, onClose }: { alerts: ReturnType<typeof useAlerts>; onClose: () => void }) {
   const { group: g, me, sync, signOut, deleteAccount } = useStore();
   const [sure, setSure] = useState<{ text: string; label: string; go: () => Promise<string | void> } | null>(null);
   const { busy, error, act } = useAction();
@@ -225,6 +231,7 @@ function SettingsSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Settings" onClose={onClose}>
       <P>Signed in as {me!.name}.</P>
+      <AlertsSetting alerts={alerts} />
       {owner && g!.members.filter((m) => m.id !== me!.id).map((m) => (
         <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}><P bold>{m.name}</P></View>

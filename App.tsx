@@ -1,7 +1,7 @@
 import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Body } from './src/Body';
@@ -26,7 +26,7 @@ import { Welcome } from './src/Welcome';
 const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group'], ['lifts', 'Lifts'], ['degen', 'Degen'], ['help', 'Help']] as const;
 
 function Main() {
-  const { s, today, me, group, unread } = useStore();
+  const { s, today, me, group, unread, asked } = useStore();
   const adult = useAdult(), fights = me && group ? fightsWaiting(group.fights, me.id, adult === false) : 0;
   const pad = useSafeAreaInsets(), narrow = useWindowDimensions().width < 360;
   const [reset, setReset] = useState(!!opened);
@@ -36,6 +36,7 @@ function Main() {
   // The day the calendar opens on, after planning a month.
   const [look, setLook] = useState<string | undefined>();
   const setDate = (d: string) => setPicked(d === today ? null : d);
+  useEffect(() => { if (asked === 'chat') setTab('group'); }, [asked]);
   if (reset) return <><StatusBar style="dark" /><NewPassword onDone={() => setReset(false)} /></>;
   if (!me && !DEMO)
     return <><StatusBar style="light" /><Welcome onStart={(invited) => { setPicked(null); setLook(undefined); setTab(invited ? 'group' : 'today'); }} /></>;
