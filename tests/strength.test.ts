@@ -126,6 +126,7 @@ test('a year of daily logging stays quick', () => {
     const d = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10); weights[d] = 180;
     (days as Record<string, unknown>)[d] = { title: '', finished: true, rest: false, note: '', progress: {}, exercises: Array.from({ length: 6 }, (_, j) => ({ id: String(j), name: names[(i * 6 + j) % names.length], kind: 'strength', sets: [{ a: 8, b: 100 + i / 4, done: true }] })) };
   }
-  const t0 = performance.now(); S.levelUps({ ...with_(man(180)), days, weights }, '2026-12-31'); const ms = performance.now() - t0;
+  // The quickest of three, in processor time, so other test files running alongside don't count against it.
+  const ms = Math.min(...[1, 2, 3].map(() => { const t0 = process.cpuUsage(); S.levelUps({ ...with_(man(180)), days, weights }, '2026-12-31'); const { user, system } = process.cpuUsage(t0); return (user + system) / 1000; }));
   console.log('levelUps ms', Math.round(ms)); assert.ok(ms < 1500, String(ms));
 });
