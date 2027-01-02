@@ -253,11 +253,17 @@ export const tickSet = (day: Day, exId: string, i: number): Day => {
   );
   return { ...day, exercises, finished: exercises.every((e) => e.sets.every((x) => x.done)) };
 };
+/** What was really done on one set: reps, or minutes for cardio. The other sets keep theirs. */
+export const setAmount = (day: Day, exId: string, i: number, a: number): Day => ({
+  ...day, plan: undefined,
+  exercises: day.exercises.map((e) => (e.id === exId ? { ...e, sets: e.sets.map((x, j) => (j === i ? { ...x, a } : x)) } : e)),
+});
 export const summary = (e: Exercise) => {
   const x = e.sets[0];
   if (!x) return 'No sets yet';
   if (e.kind === 'cardio') return `${x.a} min${x.b ? `, ${x.b} mi` : ''}`;
-  return `${e.sets.length} × ${x.a}${x.b ? ` at ${x.b} lb` : ''}`;
+  const reps = e.sets.some((y) => y.a !== x.a) ? `${e.sets.map((y) => y.a).join(', ')} reps` : `${e.sets.length} × ${x.a}`;
+  return `${reps}${x.b ? ` at ${x.b} lb` : ''}`;
 };
 
 /** Stop a goal from today on; days before today keep it. */

@@ -60,3 +60,12 @@ test('after a reset only new points count', () => {
   a.days['2026-12-29'] = done();
   assert.equal(at(100).points, 100);
 });
+
+test('the reps of one set can be changed without touching the others', () => {
+  const e = (...sets: [number, boolean][]) => ({ id: 'e', name: 'Bench press', kind: 'strength' as const, sets: sets.map(([a, done]) => ({ a, b: 185, done })) });
+  const day = { ...L.emptyDay(), exercises: [e([8, true], [8, true], [8, false])] };
+  const next = L.setAmount(day, 'e', 1, 6);
+  assert.deepEqual(next.exercises[0], e([8, true], [6, true], [8, false]));
+  assert.equal(L.summary(day.exercises[0]), '3 × 8 at 185 lb');
+  assert.equal(L.summary(next.exercises[0]), '8, 6, 8 reps at 185 lb');
+});

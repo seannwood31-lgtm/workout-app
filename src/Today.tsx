@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DEMO } from './config';
 import { Devotion } from './Devotion';
 import {
-  addDays, copyExercises, dateOf, dayScore, emptyDay, endGoal, goalScore, goalsOn, JOURNAL, ME, missingHabits, pastWorkouts, progressOf, streak,
-  summary, tickSet, uid, weekOf, workoutMinutes, type Exercise, type Kind,
+  addDays, copyExercises, dateOf, dayScore, emptyDay, endGoal, goalScore, goalsOn, JOURNAL, ME, missingHabits, pastWorkouts, progressOf, setAmount, streak,
+  summary, tickSet, uid, weekOf, workoutMinutes, type Exercise, type Kind, type SetRow,
 } from './logic';
 import { FoodLog } from './FoodLog';
+import { findMove } from './liftList';
 import { LiftCard, LiftMenu } from './LiftMenu';
 import { useStore } from './store';
 import { suggestWeight } from './strength';
@@ -100,18 +101,21 @@ export function Today({ date, setDate }: { date: string; setDate: (d: string) =>
                   <View style={{ flex: 1 }}><P size={18} bold>{e.name}</P><P size={15} color={C.soft}>{summary(e)}</P></View>
                   <P size={15} color={C.link} bold>Edit</P>
                 </Pressable>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {e.sets.map((x, i) => (
-                    <Pressable key={i} disabled={future} accessibilityRole="checkbox" aria-checked={x.done} aria-disabled={future}
-                      accessibilityLabel={`${e.name} set ${i + 1}`} onPress={() => updateDay(date, (d) => tickSet(d, e.id, i))}
-                      style={{ minWidth: 68, height: 50, borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: x.done ? C.main : C.fill }}>
-                      {x.done && <Tick />}
-                      <Text style={{ fontFamily: F.big, fontSize: 21, color: x.done ? C.onMain : C.ink }}>
-                        {e.kind === 'cardio' ? `${x.a} min` : x.b ? `${x.a} × ${x.b}` : `${x.a}`}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                {future ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {e.sets.map((x, i) => (
+                      <View key={i} style={{ minWidth: 68, height: 50, borderRadius: 12, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.fill }}>
+                        <Text style={{ fontFamily: F.big, fontSize: 21, color: C.ink }}>{e.kind === 'cardio' ? `${x.a} min` : x.b ? `${x.a} × ${x.b}` : `${x.a}`}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <View style={{ gap: 8 }}>
+                    {e.sets.map((x, i) => (
+                      <SetLine key={i} e={e} x={x} i={i} onTick={() => updateDay(date, (d) => tickSet(d, e.id, i))} onAmount={(a) => updateDay(date, (d) => setAmount(d, e.id, i, a))} />
+                    ))}
+                  </View>
+                )}
               </View>
             ))}
             <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
@@ -229,6 +233,38 @@ const Step = ({ label, sign, onPress }: { label: string; sign: string; onPress: 
   </Pressable>
 );
 
+/** One set: change what you really did, then check it off. */
+function SetLine({ e, x, i, onTick, onAmount }: { e: Exercise; x: SetRow; i: number; onTick: () => void; onAmount: (a: number) => void }) {
+  // What is being typed. An empty or odd entry goes back to the last good number.
+  const [draft, setDraft] = useState<string | null>(null);
+  const cardio = e.kind === 'cardio', unit = cardio ? 'min' : findMove(e.name)?.move.reps === 1 ? (x.a === 1 ? 'round' : 'rounds') : x.a === 1 ? 'rep' : 'reps';
+  const where = `${e.name} set ${i + 1}`, what = cardio ? 'minutes' : 'reps';
+  const type = (t: string) => { setDraft(t); const n = num(t); if (n && n < 1000 && (cardio || n % 1 === 0)) onAmount(n); };
+  const step = (by: number) => { setDraft(null); onAmount(Math.min(999, Math.max(1, x.a + by))); };
+  const side = (by: number) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${by < 0 ? 'Fewer' : 'More'} ${what}: ${where}`} onPress={() => step(by)}
+      style={({ pressed }) => ({ width: 44, height: 50, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
+      <Text style={{ fontSize: 24, lineHeight: 28, color: C.ink }}>{by < 0 ? '−' : '+'}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 12, backgroundColor: C.fill }}>
+        {side(-1)}
+        <TextInput accessibilityLabel={`${what === 'reps' ? 'Reps' : 'Minutes'} done: ${where}`} value={draft ?? String(x.a)} onChangeText={type} onBlur={() => setDraft(null)}
+          selectTextOnFocus keyboardType={cardio ? 'decimal-pad' : 'number-pad'} maxLength={5}
+          style={{ width: 50, height: 40, borderRadius: 8, backgroundColor: C.white, textAlign: 'center', fontFamily: F.big, fontSize: 21, color: C.ink }} />
+        {side(1)}
+      </View>
+      <View style={{ flex: 1 }}><P size={15} color={C.soft}>{unit}{x.b ? (cardio ? `, ${x.b} mi` : ` at ${x.b} lb`) : ''}</P></View>
+      <Pressable accessibilityRole="checkbox" aria-checked={x.done} accessibilityLabel={where} onPress={onTick}
+        style={{ width: 60, height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: x.done ? C.main : C.white, borderWidth: 2, borderColor: x.done ? C.main : C.soft }}>
+        {x.done && <Tick />}
+      </Pressable>
+    </View>
+  );
+}
+
 function ExerciseSheet({ exercise, onClose, onSave, onRemove }: {
   exercise: Exercise | null; onClose: () => void; onSave: (e: Exercise) => void; onRemove: (id: string) => void;
 }) {
@@ -248,7 +284,8 @@ function ExerciseSheet({ exercise, onClose, onSave, onRemove }: {
     if (bv === null) return setError(kind === 'cardio' ? 'Miles must be a number.' : 'Weight must be a number.');
     onSave({
       id: exercise?.id ?? uid(), name: name.trim(), kind,
-      sets: Array.from({ length: n }, (_, i) => ({ a: av, b: bv, done: exercise?.sets[i]?.done ?? false })),
+      // Reps left alone here keep what was done on each set.
+      sets: Array.from({ length: n }, (_, i) => ({ a: a === String(first?.a) && kind === exercise?.kind ? exercise.sets[i]?.a ?? av : av, b: bv, done: exercise?.sets[i]?.done ?? false })),
     });
   };
   return (
