@@ -36,7 +36,7 @@ To use another database, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABAS
 
 ## Put it online
 
-The app is on two addresses with the same accounts and groups. https://seannwood31-lgtm.github.io/workout-app/ (GitHub Pages) has no badge, so give people that one: invite links, password emails and the slideshow point there. https://workout-app-0nuc.netlify.app is the Netlify copy, and invites already sent with it keep working. Netlify builds and publishes it from `main`, using the settings in `netlify.toml`. The free plan allows about 20 publishes a month and pauses the site when it runs out, so group changes into few pushes. Pushes that don't touch the app are skipped. If the address changes, update `APP_URL` in `src/config.ts`.
+The app is on two addresses with the same accounts and groups. https://seannwood31-lgtm.github.io/workout-app/ (GitHub Pages) has no badge, so give people that one: invite links, password emails and the slideshow point there. https://workout-app-0nuc.netlify.app is the Netlify copy, and invites already sent with it keep working. Since 2027-01-02 only GitHub Pages gets updates. The Netlify copy stays at the version of that day, and `netlify.toml` skips every build to save its monthly credits. People still on the old copy use the same database, so database changes must not break it. If the address changes, update `APP_URL` in `src/config.ts`.
 
 `.github/workflows/site.yml` runs the type check, tests and a web build on every push, and publishes the GitHub Pages copy.
 
@@ -79,7 +79,7 @@ Targets come from [Strength Level](https://strengthlevel.com/strength-standards)
 
 ## Help tab
 
-It opens `GUIDE_URL` in `src/config.ts`. For now that is `public/guide.pdf`, a copy of the Canva slideshow. The Canva links so far either ask visitors to sign in or let anyone edit the slides. Once there is a view-only public link, put it there and delete the PDF. Replacing only the PDF doesn't use up a Netlify publish.
+It opens `GUIDE_URL` in `src/config.ts`. For now that is `public/guide.pdf`, a copy of the Canva slideshow. The Canva links so far either ask visitors to sign in or let anyone edit the slides. Once there is a view-only public link, put it there and delete the PDF.
 
 ## Commands
 

@@ -1,10 +1,10 @@
-# Netlify builds and publishes the web version from main. Nothing needs typing in on their site.
+# Netlify is switched off since 2027-01-02, to save its monthly credits. Updates go to GitHub Pages only.
+# The last version published here stays up. The rest is kept in case it is switched on again.
 [build]
   command = "npm run typecheck && npm test && npx expo export -p web"
   publish = "dist"
-  # Every publish uses up some of the free monthly allowance, so changes that don't touch the app are skipped.
-  # Exit 0 skips the build. The first build has no earlier commit to compare with, so it always runs.
-  ignore = "test -n \"$CACHED_COMMIT_REF\" && test \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- src public ':!public/guide.pdf' assets App.tsx index.ts app.json app.config.js package.json package-lock.json netlify.toml"
+  # Exit 0 skips the build, so this skips every one.
+  ignore = "exit 0"
 
 [build.environment]
   NODE_VERSION = "24"
