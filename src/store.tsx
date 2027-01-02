@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
-import { db, explain, pullChat, pullGroup, pullMine, push, forgetPhotos, rpc, run, type Group, type Sharing } from './cloud';
+import { db, explain, pullChat, pullGroup, pullMine, pullSupportStatus, push, forgetPhotos, rpc, run, type Group, type Sharing, type SupportStatus } from './cloud';
 import { DEMO } from './config';
 import { emptyDay, keyOf, missingHabits, uid, type Day, type State } from './logic';
 import { clearAlerts, keepAlerts, onAlertTap, turnOff } from './push';
@@ -37,6 +37,9 @@ type Ctx = {
   loadChat: () => Promise<void>;
   /** Marks the chat read up to a message's time. */
   readChat: (at: string) => void;
+  /** Whether you answer support, and how many support messages wait for you. null until the server has said. */
+  support: SupportStatus | null;
+  loadSupport: () => Promise<void>;
   /** What a tapped alert asks to open, such as 'chat', until it is open. */
   asked: string | null;
   ask: (page: string | null) => void;
@@ -86,6 +89,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [offline, setOffline] = useState('');
   const [invite, setInviteState] = useState<string | null>(null);
   const [share, putShare] = useState<Sharing>({ splits: true, levels: true });
+  const [support, setSupport] = useState<SupportStatus | null>(null);
   const [chatRead, setChatRead] = useState('');
   const [asked, ask] = useState<string | null>(null);
   const groupId = useRef<string | null>(null);
@@ -111,6 +115,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setGroup((g) => (g?.id === id && !same(g) ? { ...g, chat } : g));
     } catch { /* The next check tries again, and the 30-second sync reports a lost connection. */ }
   }, []);
+  // Kept apart from the main sync, so trouble here never holds up someone's workouts.
+  const loadSupport = useCallback(async () => {
+    const id = saved.current.user;
+    try {
+      const got = await pullSupportStatus();
+      if (saved.current.user !== id) return;
+      if (!got.unread) clearAlerts('support').catch(() => {});
+      setSupport((old) => (old?.staff === got.staff && old.unread === got.unread ? old : got));
+    } catch { /* The next sync tries again. */ }
+  }, []);
   const noteGamble = useCallback((net: number) => {
     const id = saved.current.user;
     setGroup((g) => g && { ...g, members: g.members.map((m) => (m.id === id ? { ...m, gamble: net } : m)) });
@@ -125,7 +139,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const id = session.user.id;
     // A different person signed in: their account replaces what was on the phone.
     if (saved.current.user && saved.current.user !== id) {
-      put(freshState(keyOf(new Date()))); keep({ user: null, name: '', unsent: [] }); setGroup(null);
+      put(freshState(keyOf(new Date()))); keep({ user: null, name: '', unsent: [] }); setGroup(null); setSupport(null);
     }
     let mine = await pullMine(id);
     if (mine.name === null) {
@@ -153,7 +167,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     putShare(mine.share);
     setGroup(await pullGroup(keyOf(new Date())));
     setSynced(true); setOffline('');
-  }, [keep, put]);
+    loadSupport();
+  }, [keep, put, loadSupport]);
 
   /** One at a time, in order. */
   const sync = useCallback(() => {
@@ -226,7 +241,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const forget = () => {
     clearTimeout(timer.current);
     keep({ user: null, name: '', unsent: [] });
-    put(freshState(today)); setMe(null); setGroup(null); setSynced(false); setOffline(''); readChat(''); putShare({ splits: true, levels: true }); forgetPhotos();
+    put(freshState(today)); setMe(null); setGroup(null); setSupport(null); setSynced(false); setOffline(''); readChat(''); putShare({ splits: true, levels: true }); forgetPhotos();
   };
   const unread = me && group ? group.chat.filter((m) => m.member !== me.id && m.at > chatRead).length : 0;
   const joinInvited: Ctx['joinInvited'] = async () => {
@@ -280,7 +295,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return '';
   };
   return (
-    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, unread, loadChat, readChat, asked, ask, noteGamble, invite, setInvite, sync, share, setShare, rename, joinInvited, signUp, signIn, signOut, deleteAccount }}>
+    <StoreContext.Provider value={{ theme, setTheme, s, today, update, updateDay, me, group, synced, offline, unread, loadChat, readChat, support, loadSupport, asked, ask, noteGamble, invite, setInvite, sync, share, setShare, rename, joinInvited, signUp, signIn, signOut, deleteAccount }}>
       {children}
     </StoreContext.Provider>
   );

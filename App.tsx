@@ -26,8 +26,9 @@ import { Welcome } from './src/Welcome';
 const tabs = [['today', 'Today'], ['body', 'Body'], ['calendar', 'Calendar'], ['group', 'Group'], ['lifts', 'Lifts'], ['degen', 'Degen'], ['help', 'Help']] as const;
 
 function Main() {
-  const { s, today, me, group, unread, asked } = useStore();
+  const { s, today, me, group, unread, support, asked } = useStore();
   const adult = useAdult(), fights = me && group ? fightsWaiting(group.fights, me.id, adult === false) : 0;
+  const waiting = support?.unread ?? 0;
   const pad = useSafeAreaInsets(), narrow = useWindowDimensions().width < 360;
   const [reset, setReset] = useState(!!opened);
   const [tab, setTab] = useState<(typeof tabs)[number][0]>('today');
@@ -36,7 +37,7 @@ function Main() {
   // The day the calendar opens on, after planning a month.
   const [look, setLook] = useState<string | undefined>();
   const setDate = (d: string) => setPicked(d === today ? null : d);
-  useEffect(() => { if (asked === 'chat') setTab('group'); }, [asked]);
+  useEffect(() => { if (asked === 'chat') setTab('group'); if (asked === 'support') setTab('help'); }, [asked]);
   if (reset) return <><StatusBar style="dark" /><NewPassword onDone={() => setReset(false)} /></>;
   if (!me && !DEMO)
     return <><StatusBar style="light" /><Welcome onStart={(invited) => { setPicked(null); setLook(undefined); setTab(invited ? 'group' : 'today'); }} /></>;
@@ -62,6 +63,7 @@ function Main() {
               <Icon name={id} color={tab === id ? C.link : C.soft} />
               {id === 'degen' && fights > 0 && <View accessibilityLabel={`${fights} ${fights === 1 ? 'fight' : 'fights'} waiting`} style={{ position: 'absolute', top: 3, left: '56%' }}><Count n={fights} /></View>}
               {id === 'group' && unread > 0 && <View accessibilityLabel={`${unread} new in the chat`} style={{ position: 'absolute', top: 3, left: '56%' }}><Count n={unread} /></View>}
+              {id === 'help' && waiting > 0 && <View accessibilityLabel={`${waiting} new in support`} style={{ position: 'absolute', top: 3, left: '56%' }}><Count n={waiting} /></View>}
               <Text numberOfLines={1} style={{ fontSize: narrow ? 10 : 11.5, fontWeight: '600', color: tab === id ? C.link : C.soft }}>{label}</Text>
             </Pressable>
           ))}

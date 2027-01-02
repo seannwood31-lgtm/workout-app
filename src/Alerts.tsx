@@ -34,11 +34,11 @@ const Steps = ({ state }: { state: Alerts }) => (
     install: '1. In Safari, tap the Share button, then Add to Home Screen.\n2. Open S&J Fitness from your Home Screen and sign in.\n3. Come back to this tab and turn on notifications.',
     old: 'Your iPhone needs iOS 16.4 or newer for this. Update it in Settings, General, Software Update.',
     blocked: 'Notifications are blocked for S&J Fitness. On an iPhone, open Settings, Notifications, S&J Fitness, and allow them. In a browser, allow them in its settings for this site.',
-    off: 'Know right away when someone writes in the chat or nudges you.', on: 'This phone gets an alert for every chat message and nudge.', none: '',
+    off: 'Know right away when someone writes in your group chat, nudges you or answers you in support.', on: 'This phone gets an alert for group chat messages, nudges and support.', none: '',
   }[state]}</P>
 );
 
-/** Offers alerts under the group chat, until they are on or turned down. */
+/** Offers alerts under the group chat and the support chat, until they are on or turned down. */
 export function AlertsCard({ alerts: a }: Props) {
   if (a.later || !(a.state === 'off' || a.state === 'install')) return null;
   return (

@@ -1,4 +1,4 @@
-// Alerts from the group, on phones and browsers that allow them. On an iPhone that means the app on the Home Screen.
+// Alerts from the group and support, on phones and browsers that allow them. On an iPhone that means the app on the Home Screen.
 import { Platform } from 'react-native';
 import { rpc } from './cloud';
 import { DEMO } from './config';
